@@ -9,7 +9,7 @@ import { createApp } from './app.js';
 async function main() {
   const store = initDatabase(config.dbPath);
   const pubsub = await createPubSub();
-  const simulator = createMatchSimulator({
+  const demoSim = createMatchSimulator({
     store,
     pubsub,
     matchId: 'demo',
@@ -17,9 +17,21 @@ async function main() {
     intervalMs: config.simulatorIntervalMs,
     boundaryDelayMs: config.simulatorBoundaryDelayMs,
   });
+  const engSaSim = createMatchSimulator({
+    store,
+    pubsub,
+    matchId: 'live-eng-sa',
+    enabled: config.simulatorEnabled,
+    intervalMs: Math.round(config.simulatorIntervalMs * 1.15),
+    boundaryDelayMs: config.simulatorBoundaryDelayMs,
+  });
+  const simulators = {
+    demo: demoSim,
+    'live-eng-sa': engSaSim,
+  };
 
   const wsHubRef = { current: null };
-  const { app, close: closeApp } = createApp({ store, pubsub, simulator, wsHubRef });
+  const { app, close: closeApp } = createApp({ store, pubsub, simulator: demoSim, simulators, wsHubRef });
 
   const server = http.createServer(app);
   const wsHub = createWsHub({ server, store, pubsub });
@@ -32,7 +44,9 @@ async function main() {
     console.log(
       `[krikbuzz] DB=${config.dbPath} | PubSub=${pubsub.mode} | AI=${getActiveAiProvider()} | Simulator=${config.simulatorEnabled ? `ON (${config.simulatorIntervalMs}ms, boundary=${config.simulatorBoundaryDelayMs}ms)` : 'OFF'}`
     );
-    simulator.start();
+    demoSim.start();
+    // Stagger second live match by 4s so both feeds update independently
+    setTimeout(() => engSaSim.start(), 4000).unref?.();
   });
 
   let shuttingDown = false;
@@ -40,7 +54,8 @@ async function main() {
     if (shuttingDown) return;
     shuttingDown = true;
     console.log('[krikbuzz] Shutting down gracefully...');
-    simulator.stop();
+    demoSim.stop();
+    engSaSim.stop();
     await wsHub.close();
     closeApp();
     await pubsub.close();

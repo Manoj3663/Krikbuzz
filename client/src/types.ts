@@ -138,7 +138,9 @@ export interface MatchScorecard {
   team1: { code: string; name: string };
   team2: { code: string; name: string };
   maxOvers: number;
-  status: 'live' | 'completed';
+  status: 'live' | 'completed' | 'upcoming';
+  dayGroup: 'live' | 'today' | 'yesterday' | 'upcoming';
+  scheduledAt: number;
   currentRound: number;
   lastSeq: number;
   simulatorPaused: boolean;

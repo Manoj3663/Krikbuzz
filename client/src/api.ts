@@ -114,6 +114,8 @@ export const api = {
 
   me: () => request<{ user: User }>('/api/auth/me'),
 
+  getMatches: () => request<{ matches: MatchScorecard[] }>('/api/matches'),
+
   getMatch: (id = 'demo') => request<{ match: MatchScorecard }>(`/api/matches/${encodeURIComponent(id)}`),
 
   getBallsSince: (id = 'demo', since = 0) =>

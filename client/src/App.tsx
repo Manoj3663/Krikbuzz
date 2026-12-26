@@ -24,6 +24,7 @@ import {
 import { useMatchSocket } from './hooks/useMatchSocket';
 import { AuthGate } from './components/AuthGate';
 import { AuthModal } from './components/AuthModal';
+import { MatchHubBar } from './components/MatchHubBar';
 import { ScoreboardHero } from './components/ScoreboardHero';
 import { LiveAnalysisPanel } from './components/LiveAnalysisPanel';
 import { ScorecardView } from './components/ScorecardView';
@@ -42,12 +43,14 @@ import type {
 
 type TabId = 'feed' | 'scorecard' | 'predict' | 'chat' | 'ask';
 
-const MATCH_ID = 'demo';
+const DEFAULT_MATCH_ID = 'demo';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authChecking, setAuthChecking] = useState(true);
   const [authOpen, setAuthOpen] = useState(false);
+  const [matches, setMatches] = useState<MatchScorecard[]>([]);
+  const [selectedMatchId, setSelectedMatchId] = useState<string>(DEFAULT_MATCH_ID);
   const [match, setMatch] = useState<MatchScorecard | null>(null);
   const [balls, setBalls] = useState<BallEvent[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
@@ -115,14 +118,15 @@ export default function App() {
 
   const refreshScorecard = useCallback(async () => {
     try {
-      const res = await api.getMatch(MATCH_ID);
+      const res = await api.getMatch(selectedMatchId);
       setMatch(res.match);
-      saveCachedScorecard(res.match);
+      setMatches((prev) => prev.map((m) => (m.id === res.match.id ? res.match : m)));
+      if (selectedMatchId === DEFAULT_MATCH_ID) saveCachedScorecard(res.match);
       setUsingCache(false);
     } catch {
       // Keep current/cached scorecard on transient failure
     }
-  }, []);
+  }, [selectedMatchId]);
 
   const scheduleScorecardRefresh = useCallback(() => {
     if (refreshTimerRef.current) return;
@@ -132,27 +136,39 @@ export default function App() {
     }, 120);
   }, [refreshScorecard]);
 
-  const loadInitialData = useCallback(async () => {
+  const refreshAllMatches = useCallback(async () => {
+    try {
+      const listRes = await api.getMatches();
+      setMatches(listRes.matches);
+    } catch {
+      // Ignore transient failure
+    }
+  }, []);
+
+  const loadInitialData = useCallback(async (matchId: string) => {
     setLoading(true);
     setError(null);
+    setNextBall(null);
     try {
-      const [matchRes, lbRes, chatRes] = await Promise.all([
-        api.getMatch(MATCH_ID),
-        api.getLeaderboard(MATCH_ID),
-        api.getChatHistory(MATCH_ID, 60),
+      const [listRes, matchRes, lbRes, chatRes] = await Promise.all([
+        api.getMatches(),
+        api.getMatch(matchId),
+        api.getLeaderboard(matchId),
+        api.getChatHistory(matchId, 60),
       ]);
+      setMatches(listRes.matches);
       setMatch(matchRes.match);
       setNextBall(matchRes.match.nextBall || null);
       setBalls(matchRes.match.recentBalls);
       seenSeqRef.current = new Set(matchRes.match.recentBalls.map((b) => b.seq));
       setLeaderboard(lbRes.leaderboard);
       setChatMessages(chatRes.messages);
-      saveCachedScorecard(matchRes.match);
+      if (matchId === DEFAULT_MATCH_ID) saveCachedScorecard(matchRes.match);
       setUsingCache(false);
 
       // Load authenticated user's predictions
       try {
-        const predRes = await api.getMyPredictions(MATCH_ID);
+        const predRes = await api.getMyPredictions(matchId);
         setMyPredictions(predRes.predictions);
       } catch {
         // Non-fatal if offline or predictions unavailable
@@ -161,6 +177,7 @@ export default function App() {
       const cached = loadCachedScorecard();
       if (cached) {
         setMatch(cached.match);
+        setMatches([cached.match]);
         setBalls(cached.match.recentBalls);
         seenSeqRef.current = new Set(cached.match.recentBalls.map((b) => b.seq));
         setUsingCache(true);
@@ -199,32 +216,43 @@ export default function App() {
     };
   }, []);
 
-  // Load match data only after the user is authenticated
+  // Load selected match data only after the user is authenticated
   const userId = user?.id || null;
   useEffect(() => {
     if (!userId) {
       setMatch(null);
+      setMatches([]);
       setBalls([]);
       setChatMessages([]);
       setMyPredictions([]);
       setLoading(false);
       return;
     }
-    loadInitialData();
-  }, [userId, loadInitialData]);
+    loadInitialData(selectedMatchId);
+  }, [userId, selectedMatchId, loadInitialData]);
+
+  // Periodically refresh hub match scores so secondary live cards stay fresh
+  useEffect(() => {
+    if (!userId) return;
+    const id = window.setInterval(refreshAllMatches, 12_000);
+    return () => window.clearInterval(id);
+  }, [userId, refreshAllMatches]);
 
   // Refresh user predictions when logging in
-  const handleAuthSuccess = useCallback(async (token: string, loggedInUser: User) => {
-    saveAuth(token, loggedInUser);
-    setUser(loggedInUser);
-    showToast(`Welcome, ${loggedInUser.name}!`);
-    try {
-      const predRes = await api.getMyPredictions(MATCH_ID);
-      setMyPredictions(predRes.predictions);
-    } catch {
-      // Ignore
-    }
-  }, []);
+  const handleAuthSuccess = useCallback(
+    async (token: string, loggedInUser: User) => {
+      saveAuth(token, loggedInUser);
+      setUser(loggedInUser);
+      showToast(`Welcome, ${loggedInUser.name}!`);
+      try {
+        const predRes = await api.getMyPredictions(selectedMatchId);
+        setMyPredictions(predRes.predictions);
+      } catch {
+        // Ignore
+      }
+    },
+    [selectedMatchId]
+  );
 
   const handleCloseAuth = useCallback(() => setAuthOpen(false), []);
 
@@ -237,9 +265,9 @@ export default function App() {
 
   // Realtime WebSocket with catch-up replay-before-live (opens only after sign-in)
   const ws = useMatchSocket({
-    matchId: MATCH_ID,
+    matchId: selectedMatchId,
     initialSeq: match?.lastSeq || 0,
-    enabled: Boolean(user) && !loading && Boolean(match),
+    enabled: Boolean(user) && !loading && Boolean(match) && match?.status === 'live',
     onBall: useCallback(
       (ball: BallEvent) => {
         if (seenSeqRef.current.has(ball.seq)) return;
@@ -291,13 +319,13 @@ export default function App() {
         setLeaderboard(payload.leaderboard);
         if (user) {
           api
-            .getMyPredictions(MATCH_ID)
+            .getMyPredictions(selectedMatchId)
             .then((res) => setMyPredictions(res.predictions))
             .catch(() => {});
         }
         showToast(`Over ${payload.over} scored (${payload.actualRuns} runs)! Leaderboard updated.`);
       },
-      [user]
+      [user, selectedMatchId]
     ),
     onRoundStarted: useCallback(
       (round: number) => {
@@ -343,10 +371,10 @@ export default function App() {
   ) {
     setAdminBusy(true);
     try {
-      const res = await api.simulate(MATCH_ID, { action, outcome });
+      const res = await api.simulate(selectedMatchId, { action, outcome });
       if (res.scorecard) {
         setMatch(res.scorecard);
-        saveCachedScorecard(res.scorecard);
+        if (selectedMatchId === DEFAULT_MATCH_ID) saveCachedScorecard(res.scorecard);
       }
       if (action === 'pause') showToast('Simulator paused.');
       if (action === 'resume') showToast('Simulator resumed.');
@@ -468,6 +496,18 @@ export default function App() {
 
       {/* Main Content */}
       <main id="main-content" className="main-container">
+        {matches.length > 0 && (
+          <MatchHubBar
+            matches={matches}
+            selectedMatchId={selectedMatchId}
+            onSelectMatch={(id) => {
+              if (id === selectedMatchId) return;
+              setSelectedMatchId(id);
+              setActiveTab('feed');
+            }}
+          />
+        )}
+
         {loading ? (
           <div className="skeleton-layout" aria-busy="true" aria-label="Loading live match">
             <div className="skeleton hero-skel" />
@@ -478,7 +518,7 @@ export default function App() {
           <div className="error-state" role="alert">
             <h2>Unable to load Krikbuzz Live</h2>
             <p className="muted">{error || 'Match data is unavailable right now.'}</p>
-            <button type="button" className="btn-primary" onClick={loadInitialData}>
+            <button type="button" className="btn-primary" onClick={() => loadInitialData(selectedMatchId)}>
               <RefreshCw size={15} /> Retry Connection
             </button>
           </div>
@@ -537,7 +577,7 @@ export default function App() {
                   />
                 )}
                 {activeTab === 'scorecard' && <ScorecardView match={match} />}
-                {activeTab === 'ask' && <AskMatchPanel matchId={MATCH_ID} />}
+                {activeTab === 'ask' && <AskMatchPanel matchId={selectedMatchId} />}
                 <div className={activeTab === 'predict' ? 'mobile-only-show' : 'mobile-only-hide'}>
                   <PredictionsPanel
                     match={match}
@@ -550,7 +590,7 @@ export default function App() {
                 </div>
                 <div className={activeTab === 'chat' ? 'mobile-only-show' : 'mobile-only-hide'}>
                   <ChatPanel
-                    matchId={MATCH_ID}
+                    matchId={selectedMatchId}
                     messages={chatMessages}
                     user={user}
                     onRequireAuth={() => setAuthOpen(true)}
@@ -575,7 +615,7 @@ export default function App() {
                 onPredicted={(pred) => setMyPredictions((prev) => [pred, ...prev])}
               />
               <ChatPanel
-                matchId={MATCH_ID}
+                matchId={selectedMatchId}
                 messages={chatMessages}
                 user={user}
                 onRequireAuth={() => setAuthOpen(true)}

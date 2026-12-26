@@ -251,8 +251,9 @@ export function buildMatchScorecard(match, rawRoundBalls, summaries = []) {
     currentInnings = 2;
   }
 
+  const isUpcoming = match.status === 'upcoming' && balls.length === 0;
   const active = currentInnings === 1 ? inn1 : inn2;
-  const matchCompleted = currentInnings === 2 && inn2.completed;
+  const matchCompleted = !isUpcoming && (currentInnings === 2 && inn2.completed);
 
   let result = null;
   if (matchCompleted) {
@@ -327,7 +328,9 @@ export function buildMatchScorecard(match, rawRoundBalls, summaries = []) {
     team1: { code: match.team1_code, name: match.team1_name },
     team2: { code: match.team2_code, name: match.team2_name },
     maxOvers,
-    status: matchCompleted ? 'completed' : 'live',
+    status: isUpcoming ? 'upcoming' : matchCompleted ? 'completed' : 'live',
+    dayGroup: match.day_group || (isUpcoming ? 'upcoming' : matchCompleted ? 'today' : 'live'),
+    scheduledAt: Number(match.scheduled_at || match.created_at || Date.now()),
     currentRound: Number(match.current_round),
     lastSeq: Number(match.last_seq),
     simulatorPaused: Boolean(match.simulator_paused),
@@ -499,7 +502,10 @@ export function isOverLocked(scorecard, innings, overNum) {
     return { locked: true, reason: `Invalid innings or over (must be innings 1-2, over 1-${scorecard.maxOvers})` };
   }
   if (scorecard.status === 'completed') {
-    return { locked: true, reason: 'This match round has already ended' };
+    return { locked: true, reason: 'This match has already ended' };
+  }
+  if (scorecard.status === 'upcoming') {
+    return { locked: false, reason: null };
   }
   if (innNum < scorecard.currentInnings) {
     return { locked: true, reason: `Innings ${innNum} is already completed` };

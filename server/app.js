@@ -23,8 +23,9 @@ function sanitizeUser(u) {
   };
 }
 
-export function createApp({ store, pubsub, simulator, wsHubRef }) {
+export function createApp({ store, pubsub, simulator, simulators = null, wsHubRef }) {
   const app = express();
+  const simMap = simulators || (simulator ? { demo: simulator } : {});
   const auth = createAuthMiddleware((id) => store.getUserById(id));
   const chatLimiter = createSlidingWindowLimiter({
     maxRequests: config.chatRateLimitMax,
@@ -129,7 +130,8 @@ export function createApp({ store, pubsub, simulator, wsHubRef }) {
     if (!data) {
       return res.status(404).json({ error: 'Match not found.' });
     }
-    const nextTiming = req.params.id === 'demo' && simulator.getNextTiming ? simulator.getNextTiming() : null;
+    const sim = simMap[req.params.id];
+    const nextTiming = sim && sim.getNextTiming ? sim.getNextTiming() : null;
     res.json({ match: { ...data.scorecard, nextBall: nextTiming } });
   });
 
@@ -351,30 +353,31 @@ export function createApp({ store, pubsub, simulator, wsHubRef }) {
     if (!match) {
       return res.status(404).json({ error: 'Match not found.' });
     }
-    if (match.id !== 'demo') {
-      return res.status(400).json({ error: 'Simulator only drives the demo match.' });
+    const sim = simMap[match.id];
+    if (!sim) {
+      return res.status(400).json({ error: 'Simulator only drives live matches.' });
     }
 
     const { action = 'ball', outcome = null } = req.body || {};
 
     if (action === 'pause') {
-      const updated = simulator.pause();
+      const updated = sim.pause();
       pubsub.publish(match.id, { type: 'simulator_state', matchId: match.id, paused: true });
       return res.json({ ok: true, action: 'pause', paused: Boolean(updated.simulator_paused) });
     }
     if (action === 'resume') {
-      const updated = simulator.resume();
+      const updated = sim.resume();
       pubsub.publish(match.id, { type: 'simulator_state', matchId: match.id, paused: false });
       return res.json({ ok: true, action: 'resume', paused: Boolean(updated.simulator_paused) });
     }
     if (action === 'reset') {
-      const result = simulator.resetRound();
+      const result = sim.resetRound();
       return res.json({ ok: true, action: 'reset', ball: result.ball, scorecard: result.scorecard });
     }
     if (action === 'over') {
       const balls = [];
       for (let i = 0; i < 6; i++) {
-        const r = simulator.bowlNextBall();
+        const r = sim.bowlNextBall();
         if (r.ball) balls.push(r.ball);
       }
       const data = getScorecard(match.id);
@@ -382,7 +385,7 @@ export function createApp({ store, pubsub, simulator, wsHubRef }) {
     }
 
     // Default: bowl one delivery (supports optional outcome override for testing)
-    const result = simulator.bowlNextBall({ outcomeOverride: outcome });
+    const result = sim.bowlNextBall({ outcomeOverride: outcome });
     return res.status(201).json({
       ok: true,
       action: 'ball',

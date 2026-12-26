@@ -1943,3 +1943,235 @@ a:focus-visible {
 .gate-card-head p {
   margin: 0 0 16px;
 }
+
+/* Multi-Match Hub Strip */
+.match-hub {
+  margin-bottom: 16px;
+}
+
+.match-filter-row {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  scrollbar-width: none;
+}
+.match-filter-row::-webkit-scrollbar {
+  display: none;
+}
+
+.filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border-radius: 99px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-soft);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.filter-pill:hover {
+  border-color: var(--border-bright);
+  color: var(--text);
+}
+.filter-pill.active {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: var(--accent-bright);
+}
+.filter-pill.is-live .filter-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 8px #ef4444;
+}
+
+.match-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  scroll-snap-type: x proximity;
+}
+.match-strip::-webkit-scrollbar {
+  height: 6px;
+}
+.match-strip::-webkit-scrollbar-thumb {
+  background: var(--border-bright);
+  border-radius: 99px;
+}
+
+.hub-match-card {
+  flex: 0 0 246px;
+  scroll-snap-align: start;
+  text-align: left;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, transform 0.12s;
+}
+.hub-match-card:hover {
+  background: var(--card-hover);
+  border-color: var(--border-bright);
+  transform: translateY(-1px);
+}
+.hub-match-card.selected {
+  border-color: var(--accent);
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.14), var(--card) 70%);
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.25);
+}
+
+.hub-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+.hub-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  padding: 2px 6px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.hub-status.live {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+.hub-status.upcoming {
+  background: var(--blue-dim);
+  color: #7dd3fc;
+}
+.hub-status.done {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-soft);
+}
+.hub-series {
+  font-size: 0.66rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hub-team-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+}
+.hub-team-code {
+  font-weight: 800;
+  color: var(--text);
+}
+.hub-team-score {
+  font-weight: 700;
+  color: var(--text);
+}
+.hub-team-score small {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.hub-card-foot {
+  margin-top: 3px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+.hub-foot-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.hub-foot-text.result {
+  color: #fcd34d;
+}
+.hub-foot-text.chase {
+  color: var(--accent-bright);
+}
+
+/* Additional team flag colors */
+.team-flag {
+  background: #1e3a8a;
+  color: #fff;
+}
+.team-flag.eng {
+  background: #dc2626;
+}
+.team-flag.sa,
+.team-flag.pak {
+  background: #15803d;
+}
+.team-flag.nz {
+  background: #18181b;
+  border: 1px solid #52525b;
+}
+.team-flag.wi {
+  background: #7f1d1d;
+}
+.team-flag.sl,
+.team-flag.mi {
+  background: #1d4ed8;
+}
+.team-flag.ban {
+  background: #047857;
+}
+.team-flag.csk,
+.team-flag.ausw {
+  background: #eab308;
+  color: #091511;
+}
+.team-flag.indw {
+  background: #2563eb;
+}
+
+.upcoming-dot-badge {
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: #7dd3fc;
+  background: var(--blue-dim);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.done-dot-badge {
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: #fcd34d;
+  background: var(--gold-dim);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.upcoming-hero-info {
+  margin-top: 8px;
+}
+.upcoming-time {
+  margin: 0 0 3px;
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #7dd3fc;
+}

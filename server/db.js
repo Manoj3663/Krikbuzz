@@ -4,6 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { hashPassword } from './auth.js';
+import { EXTRA_TEAMS, buildCompletedSeedBalls, getCatalogMatches } from './seedMatches.js';
 
 export const TEAMS = {
   IND: {
@@ -60,6 +61,7 @@ export const TEAMS = {
       'Marcus Stoinis',
     ],
   },
+  ...EXTRA_TEAMS,
 };
 
 function plain(row) {
@@ -230,33 +232,107 @@ export function initDatabase(dbPath = config.dbPath) {
     );
   }
 
-  // Seed always-live demo match
-  const existingMatch = db.prepare('SELECT id FROM matches WHERE id = ?').get('demo');
-  if (!existingMatch) {
-    db.prepare(
-      `INSERT INTO matches (
-        id, title, short_title, series, venue,
-        team1_code, team1_name, team2_code, team2_name,
-        max_overs, status, current_round, last_seq, simulator_paused, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      'demo',
-      'India vs Australia — Live T5 Thriller',
-      'IND vs AUS',
-      'Krikbuzz Champions Series',
-      'Wankhede Stadium, Mumbai',
-      'IND',
-      'India',
-      'AUS',
-      'Australia',
-      config.demoMaxOvers,
-      'live',
-      1,
-      0,
-      0,
-      now,
-      now
-    );
+  // Safe schema migration for existing SQLite databases
+  const matchCols = db.prepare('PRAGMA table_info(matches)').all().map((c) => c.name);
+  if (!matchCols.includes('day_group')) {
+    db.exec("ALTER TABLE matches ADD COLUMN day_group TEXT NOT NULL DEFAULT 'live'");
+  }
+  if (!matchCols.includes('scheduled_at')) {
+    db.exec('ALTER TABLE matches ADD COLUMN scheduled_at INTEGER NOT NULL DEFAULT 0');
+  }
+
+  // Seed multi-match catalog (live, completed today, completed yesterday, upcoming)
+  const catalog = getCatalogMatches(now, config.demoMaxOvers);
+  const insertMatchStmt = db.prepare(
+    `INSERT INTO matches (
+      id, title, short_title, series, venue,
+      team1_code, team1_name, team2_code, team2_name,
+      max_overs, status, day_group, scheduled_at,
+      current_round, last_seq, simulator_paused, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+  const insertSeedBallStmt = db.prepare(
+    `INSERT INTO balls (
+      match_id, seq, round, innings, over_num, ball_in_over, is_legal,
+      batting_team, bowling_team, batsman, non_striker, bowler,
+      runs_bat, extras, extra_type, total_runs,
+      is_wicket, wicket_type, dismissed_batsman, label, commentary, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  );
+
+  for (const m of catalog) {
+    const existing = db.prepare('SELECT id, day_group, scheduled_at FROM matches WHERE id = ?').get(m.id);
+    if (!existing) {
+      insertMatchStmt.run(
+        m.id,
+        m.title,
+        m.shortTitle,
+        m.series,
+        m.venue,
+        m.team1Code,
+        m.team1Name,
+        m.team2Code,
+        m.team2Name,
+        m.maxOvers,
+        m.status,
+        m.dayGroup,
+        m.scheduledAt,
+        1,
+        0,
+        0,
+        now,
+        now
+      );
+
+      // Seed full realistic ball-by-ball history for completed matches
+      if (m.status === 'completed') {
+        const seedRows = buildCompletedSeedBalls(m, TEAMS, m.scheduledAt);
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          for (const b of seedRows) {
+            insertSeedBallStmt.run(
+              b.matchId,
+              b.seq,
+              b.round,
+              b.innings,
+              b.overNum,
+              b.ballInOver,
+              b.isLegal,
+              b.battingTeam,
+              b.bowlingTeam,
+              b.batsman,
+              b.nonStriker,
+              b.bowler,
+              b.runsBat,
+              b.extras,
+              b.extraType,
+              b.totalRuns,
+              b.isWicket,
+              b.wicketType,
+              b.dismissedBatsman,
+              b.label,
+              b.commentary,
+              b.createdAt
+            );
+          }
+          db.prepare('UPDATE matches SET last_seq = ?, updated_at = ? WHERE id = ?').run(
+            seedRows.length,
+            m.scheduledAt,
+            m.id
+          );
+          db.exec('COMMIT');
+        } catch (err) {
+          db.exec('ROLLBACK');
+          throw err;
+        }
+      }
+    } else if (!existing.scheduled_at) {
+      db.prepare('UPDATE matches SET day_group = ?, scheduled_at = ? WHERE id = ?').run(
+        m.dayGroup,
+        m.scheduledAt,
+        m.id
+      );
+    }
   }
 
   // Prepared repository methods

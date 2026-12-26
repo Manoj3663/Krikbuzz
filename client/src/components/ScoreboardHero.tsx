@@ -92,16 +92,29 @@ export function ScoreboardHero({
         <div className="team-score-main">
           <div className="batting-badge-row">
             <span className={`team-flag ${match.battingTeam.toLowerCase()}`}>{match.battingTeam}</span>
-            <span className="team-name-lg">{match.battingTeamName}</span>
+            <span className="team-name-lg">
+              {match.status === 'upcoming' ? `${match.team1.name} vs ${match.team2.name}` : match.battingTeamName}
+            </span>
             {match.status === 'live' && <span className="live-dot-badge">BAT</span>}
+            {match.status === 'upcoming' && <span className="upcoming-dot-badge">UPCOMING</span>}
+            {match.status === 'completed' && <span className="done-dot-badge">FINAL</span>}
           </div>
 
-          <div className="big-score-line">
-            <span className="big-score">
-              {match.score.runs}/{match.score.wickets}
-            </span>
-            <span className="big-overs">({match.score.overs} ov)</span>
-          </div>
+          {match.status === 'upcoming' ? (
+            <div className="upcoming-hero-info">
+              <p className="upcoming-time">
+                Starts {new Date(match.scheduledAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}
+              </p>
+              <p className="muted small">Pre-match over predictions &amp; fan chat are open!</p>
+            </div>
+          ) : (
+            <div className="big-score-line">
+              <span className="big-score">
+                {match.score.runs}/{match.score.wickets}
+              </span>
+              <span className="big-overs">({match.score.overs} ov)</span>
+            </div>
+          )}
 
           <div className="rate-strip">
             <span>
@@ -228,8 +241,8 @@ export function ScoreboardHero({
         </div>
       )}
 
-      {/* Admin Controls (strictly shown to role === 'admin') */}
-      {user?.role === 'admin' && (
+      {/* Admin Controls (strictly shown to role === 'admin' on live matches) */}
+      {user?.role === 'admin' && match.status === 'live' && (
         <div className="admin-bar" role="region" aria-label="Admin simulator controls">
           <span className="admin-badge">ADMIN SIMULATOR</span>
           <div className="admin-actions">
