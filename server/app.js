@@ -129,7 +129,8 @@ export function createApp({ store, pubsub, simulator, wsHubRef }) {
     if (!data) {
       return res.status(404).json({ error: 'Match not found.' });
     }
-    res.json({ match: data.scorecard });
+    const nextTiming = req.params.id === 'demo' && simulator.getNextTiming ? simulator.getNextTiming() : null;
+    res.json({ match: { ...data.scorecard, nextBall: nextTiming } });
   });
 
   app.get('/api/matches/:id/balls', (req, res) => {

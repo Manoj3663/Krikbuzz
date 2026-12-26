@@ -172,6 +172,7 @@ export interface MatchScorecard {
     buckets: Array<'0-5' | '6-10' | '11+'>;
   } | null;
   analysis: LiveAnalysis;
+  nextBall?: { nextBallAt: number | null; reason: string } | null;
   recentBalls: BallEvent[];
 }
 

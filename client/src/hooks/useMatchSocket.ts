@@ -17,6 +17,7 @@ interface UseMatchSocketOptions {
   }) => void;
   onRoundStarted: (round: number) => void;
   onSimulatorState: (paused: boolean) => void;
+  onNextBallIn?: (payload: { nextBallAt: number; delayMs: number; reason: string }) => void;
 }
 
 export function useMatchSocket(options: UseMatchSocketOptions) {
@@ -108,6 +109,12 @@ export function useMatchSocket(options: UseMatchSocketOptions) {
           callbacksRef.current.onRoundStarted(Number(data.round));
         } else if (data.type === 'simulator_state') {
           callbacksRef.current.onSimulatorState(Boolean(data.paused));
+        } else if (data.type === 'next_ball_in') {
+          callbacksRef.current.onNextBallIn?.({
+            nextBallAt: Number(data.nextBallAt),
+            delayMs: Number(data.delayMs),
+            reason: String(data.reason || 'normal'),
+          });
         }
       };
 

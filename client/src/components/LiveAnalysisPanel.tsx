@@ -242,7 +242,7 @@ export function LiveAnalysisPanel({ match, balls, summaries }: LiveAnalysisPanel
       {/* Live Commentary & Ball-by-Ball Breakdown */}
       <div className="analysis-feed-header">
         <h4>Ball-by-Ball Commentary</h4>
-        <span className="muted tiny">Updates every ~3s with AI insight</span>
+        <span className="muted tiny">10s pace • 20s boundary break</span>
       </div>
       <BallFeed balls={balls} summaries={summaries} />
     </div>

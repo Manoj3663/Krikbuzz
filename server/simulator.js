@@ -157,10 +157,60 @@ function deriveNextBallContext(match, rawRoundBalls) {
   };
 }
 
-export function createMatchSimulator({ store, pubsub, matchId = 'demo', enabled = config.simulatorEnabled, intervalMs = config.simulatorIntervalMs }) {
+export function createMatchSimulator({
+  store,
+  pubsub,
+  matchId = 'demo',
+  enabled = config.simulatorEnabled,
+  intervalMs = config.simulatorIntervalMs,
+  boundaryDelayMs = config.simulatorBoundaryDelayMs,
+}) {
   let timer = null;
-  let cooldownUntil = 0;
+  let running = false;
   let isProcessing = false;
+  let nextBallAt = null;
+  let nextReason = 'normal';
+
+  function broadcastSchedule(delayMs, reason) {
+    nextBallAt = Date.now() + delayMs;
+    nextReason = reason;
+    pubsub.publish(matchId, {
+      type: 'next_ball_in',
+      matchId,
+      delayMs,
+      nextBallAt,
+      reason,
+    });
+  }
+
+  function clearScheduledTick() {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  }
+
+  function scheduleNextTick(delayMs = intervalMs, reason = 'normal') {
+    clearScheduledTick();
+    if (!running) return;
+    broadcastSchedule(delayMs, reason);
+    timer = setTimeout(tick, delayMs);
+    timer.unref?.();
+  }
+
+  function getDelayForBall(ball, activeInnState, scorecard) {
+    const isBoundary = ball.runsBat === 4 || ball.runsBat === 6;
+    if (scorecard.status === 'completed') {
+      return { delayMs: Math.max(boundaryDelayMs, intervalMs), reason: 'match_break' };
+    }
+    if (activeInnState.completed) {
+      return { delayMs: Math.max(boundaryDelayMs, intervalMs), reason: 'innings_break' };
+    }
+    if (isBoundary) {
+      return { delayMs: boundaryDelayMs, reason: ball.runsBat === 6 ? 'six' : 'four' };
+    }
+    return { delayMs: intervalMs, reason: 'normal' };
+  }
 
   function scorePredictionsForOver(round, innings, overNum) {
     const pending = store.getPendingPredictionsForOver(matchId, round, innings, overNum);
@@ -318,27 +368,31 @@ export function createMatchSimulator({ store, pubsub, matchId = 'demo', enabled 
     if (innJustEnded) {
       const teamName = ctx.innings === 1 ? currentMatch.team1_name : currentMatch.team2_name;
       triggerInningsSummaryAsync(currentMatch.current_round, ctx.innings, teamName, activeInnState);
-      cooldownUntil = Date.now() + Math.min(intervalMs * 2, 5000);
     }
 
-    if (scorecard.status === 'completed') {
-      cooldownUntil = Date.now() + Math.min(intervalMs * 3, 7000);
+    const nextTiming = getDelayForBall(ball, activeInnState, scorecard);
+    if (running && !currentMatch.simulator_paused) {
+      scheduleNextTick(nextTiming.delayMs, nextTiming.reason);
     }
 
-    return { ball, scorecard };
+    return { ball, scorecard, nextDelayMs: nextTiming.delayMs, nextReason: nextTiming.reason };
   }
 
   function tick() {
-    if (isProcessing) return;
+    timer = null;
+    if (!running || isProcessing) return;
     const match = store.getMatch(matchId);
-    if (!match || match.simulator_paused) return;
-    if (Date.now() < cooldownUntil) return;
+    if (!match || match.simulator_paused) {
+      nextBallAt = null;
+      return;
+    }
 
     isProcessing = true;
     try {
       bowlNextBall();
     } catch (err) {
       console.error('[simulator] tick error:', err.message);
+      scheduleNextTick(intervalMs, 'normal');
     } finally {
       isProcessing = false;
     }
@@ -346,7 +400,8 @@ export function createMatchSimulator({ store, pubsub, matchId = 'demo', enabled 
 
   return {
     start() {
-      if (!enabled || timer) return;
+      if (!enabled || running) return;
+      running = true;
       // Seed at least 1 ball on cold start so fresh visitors see a live match right away
       const match = store.getMatch(matchId);
       if (match && match.last_seq === 0) {
@@ -354,29 +409,36 @@ export function createMatchSimulator({ store, pubsub, matchId = 'demo', enabled 
           bowlNextBall();
         } catch (err) {
           console.error('[simulator] initial ball error:', err.message);
+          scheduleNextTick(intervalMs, 'normal');
         }
+      } else {
+        scheduleNextTick(intervalMs, 'normal');
       }
-      timer = setInterval(tick, intervalMs);
-      timer.unref?.();
-      console.log(`[simulator] Live ball simulator started for match "${matchId}" (every ${intervalMs}ms)`);
+      console.log(
+        `[simulator] Live ball simulator started for match "${matchId}" (normal=${intervalMs}ms, boundary=${boundaryDelayMs}ms)`
+      );
     },
     stop() {
-      if (timer) {
-        clearInterval(timer);
-        timer = null;
-      }
+      running = false;
+      clearScheduledTick();
+      nextBallAt = null;
     },
     bowlNextBall,
+    getNextTiming() {
+      return { nextBallAt, reason: nextReason };
+    },
     pause() {
-      cooldownUntil = 0;
+      clearScheduledTick();
+      nextBallAt = null;
       return store.setMatchPaused(matchId, true);
     },
     resume() {
-      cooldownUntil = 0;
-      return store.setMatchPaused(matchId, false);
+      const updated = store.setMatchPaused(matchId, false);
+      if (running) scheduleNextTick(intervalMs, 'normal');
+      return updated;
     },
     resetRound() {
-      cooldownUntil = 0;
+      clearScheduledTick();
       const nextMatch = store.advanceMatchRound(matchId, 'live');
       pubsub.publish(matchId, {
         type: 'round_started',

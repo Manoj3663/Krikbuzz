@@ -1838,3 +1838,23 @@ a:focus-visible {
   margin: 0;
   font-size: 0.88rem;
 }
+
+/* Next ball countdown pill */
+.next-ball-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+.next-ball-pill.boundary {
+  background: var(--gold-dim);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fcd34d;
+}

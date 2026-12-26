@@ -15,6 +15,7 @@ async function main() {
     matchId: 'demo',
     enabled: config.simulatorEnabled,
     intervalMs: config.simulatorIntervalMs,
+    boundaryDelayMs: config.simulatorBoundaryDelayMs,
   });
 
   const wsHubRef = { current: null };
@@ -29,7 +30,7 @@ async function main() {
       `[krikbuzz] Server running at http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}`
     );
     console.log(
-      `[krikbuzz] DB=${config.dbPath} | PubSub=${pubsub.mode} | AI=${getActiveAiProvider()} | Simulator=${config.simulatorEnabled ? `ON (${config.simulatorIntervalMs}ms)` : 'OFF'}`
+      `[krikbuzz] DB=${config.dbPath} | PubSub=${pubsub.mode} | AI=${getActiveAiProvider()} | Simulator=${config.simulatorEnabled ? `ON (${config.simulatorIntervalMs}ms, boundary=${config.simulatorBoundaryDelayMs}ms)` : 'OFF'}`
     );
     simulator.start();
   });

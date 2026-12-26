@@ -57,6 +57,7 @@ export default function App() {
   const [cachedAt, setCachedAt] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>('feed');
   const [flashLabel, setFlashLabel] = useState<string | null>(null);
+  const [nextBall, setNextBall] = useState<{ nextBallAt: number | null; reason: string } | null>(null);
   const [adminBusy, setAdminBusy] = useState(false);
   const [alertsEnabled, setAlertsEnabled] = useState<boolean>(() => {
     try {
@@ -139,6 +140,7 @@ export default function App() {
         api.getChatHistory(MATCH_ID, 60),
       ]);
       setMatch(matchRes.match);
+      setNextBall(matchRes.match.nextBall || null);
       setBalls(matchRes.match.recentBalls);
       seenSeqRef.current = new Set(matchRes.match.recentBalls.map((b) => b.seq));
       setLeaderboard(lbRes.leaderboard);
@@ -274,6 +276,9 @@ export default function App() {
     ),
     onSimulatorState: useCallback((paused: boolean) => {
       setMatch((prev) => (prev ? { ...prev, simulatorPaused: paused } : prev));
+    }, []),
+    onNextBallIn: useCallback((payload: { nextBallAt: number; delayMs: number; reason: string }) => {
+      setNextBall({ nextBallAt: payload.nextBallAt, reason: payload.reason });
     }, []),
   });
 
@@ -441,6 +446,7 @@ export default function App() {
                 match={match}
                 latestBall={balls[0] || match.recentBalls[0] || null}
                 flashLabel={flashLabel}
+                nextBall={nextBall}
                 user={user}
                 onAdminAction={handleAdminAction}
                 adminBusy={adminBusy}

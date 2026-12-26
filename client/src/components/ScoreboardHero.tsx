@@ -1,10 +1,12 @@
-import { Play, Pause, RotateCcw, Zap, Flame, Trophy } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Play, Pause, RotateCcw, Zap, Flame, Trophy, Clock } from 'lucide-react';
 import type { BallEvent, MatchScorecard, User } from '../types';
 
 interface ScoreboardHeroProps {
   match: MatchScorecard;
   latestBall: BallEvent | null;
   flashLabel: string | null;
+  nextBall: { nextBallAt: number | null; reason: string } | null;
   user: User | null;
   onAdminAction: (action: 'ball' | 'pause' | 'resume' | 'reset', outcome?: Record<string, any>) => void;
   adminBusy: boolean;
@@ -23,13 +25,44 @@ export function ScoreboardHero({
   match,
   latestBall,
   flashLabel,
+  nextBall,
   user,
   onAdminAction,
   adminBusy,
 }: ScoreboardHeroProps) {
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+
+  useEffect(() => {
+    const targetAt = nextBall?.nextBallAt;
+    if (!targetAt || match.simulatorPaused) {
+      setSecondsLeft(null);
+      return;
+    }
+    const update = () => {
+      const diff = Math.max(0, Math.ceil((targetAt - Date.now()) / 1000));
+      setSecondsLeft(diff);
+    };
+    update();
+    const id = window.setInterval(update, 500);
+    return () => window.clearInterval(id);
+  }, [nextBall?.nextBallAt, match.simulatorPaused]);
+
   const inn1 = match.innings[1];
   const inn2 = match.innings[2];
   const currentOverBalls = match.currentOver?.balls || [];
+  const isBoundaryBreak = nextBall?.reason === 'four' || nextBall?.reason === 'six';
+  const countdownText =
+    match.simulatorPaused
+      ? 'Paused'
+      : secondsLeft !== null && secondsLeft > 0
+      ? isBoundaryBreak
+        ? `${nextBall?.reason === 'six' ? 'SIX!' : 'FOUR!'} Replay break • Next ball in ${secondsLeft}s`
+        : nextBall?.reason === 'innings_break'
+        ? `Innings break • Next in ${secondsLeft}s`
+        : nextBall?.reason === 'match_break'
+        ? `Next round in ${secondsLeft}s`
+        : `Next ball in ${secondsLeft}s`
+      : null;
 
   return (
     <section className="hero-card" aria-label="Live scoreboard">
@@ -177,6 +210,11 @@ export function ScoreboardHero({
           )}
         </div>
         <span className="over-runs-badge">{match.currentOver?.runs || 0} runs</span>
+        {countdownText && (
+          <span className={`next-ball-pill ${isBoundaryBreak ? 'boundary' : ''}`} aria-live="off">
+            <Clock size={12} /> {countdownText}
+          </span>
+        )}
       </div>
 
       {/* Latest AI commentary ticker */}
