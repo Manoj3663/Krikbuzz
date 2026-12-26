@@ -192,6 +192,8 @@ export default function App() {
     }
   }, []);
 
+  const handleCloseAuth = useCallback(() => setAuthOpen(false), []);
+
   const handleLogout = useCallback(() => {
     clearAuth();
     setUser(null);
@@ -588,7 +590,7 @@ export default function App() {
 
       <AuthModal
         open={authOpen}
-        onClose={() => setAuthOpen(false)}
+        onClose={handleCloseAuth}
         onSuccess={handleAuthSuccess}
       />
     </div>

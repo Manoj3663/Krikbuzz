@@ -18,24 +18,29 @@ export function AuthModal({ open, initialMode = 'login', onClose, onSuccess }: A
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     setMode(initialMode);
     setError('');
   }, [initialMode, open]);
 
+  // Focus the email input only once when the modal opens (never steal focus on live match re-renders)
+  useEffect(() => {
+    if (!open) return;
+    const t = window.setTimeout(() => emailRef.current?.focus(), 60);
+    return () => window.clearTimeout(t);
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
-    const t = window.setTimeout(() => emailRef.current?.focus(), 60);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      window.clearTimeout(t);
-    };
-  }, [open, onClose]);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
 
   if (!open) return null;
 
