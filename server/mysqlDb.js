@@ -130,13 +130,14 @@ export async function initMySqlDatabase(databaseUrl = config.databaseUrl) {
     throw new Error('MYSQL_URL or DATABASE_URL must use the mysql:// scheme');
   }
   const sslSetting = process.env.MYSQL_SSL;
+  const sslCa = process.env.MYSQL_SSL_CA?.replace(/\\n/g, '\n');
   const pool = mysql.createPool({
     host: parsedUrl.hostname,
     port: parsedUrl.port ? Number(parsedUrl.port) : 3306,
     user: decodeURIComponent(parsedUrl.username),
     password: decodeURIComponent(parsedUrl.password),
     database: decodeURIComponent(parsedUrl.pathname.slice(1)),
-    ssl: sslSetting === 'false' ? undefined : {},
+    ssl: sslSetting === 'false' ? undefined : sslCa ? { ca: sslCa } : {},
     waitForConnections: true,
     connectionLimit: 5,
     maxIdle: 2,

@@ -63,7 +63,7 @@ The repository includes a Vercel serverless API entrypoint and frontend build co
 4. Optionally configure an AI provider key.
 5. Deploy normally; `vercel.json` builds the client and routes `/api/*` to `api/index.js`.
 
-`MYSQL_URL` or `DATABASE_URL` enables the MySQL store. Without either variable, local runs continue using SQLite. `MYSQL_SSL=false` disables TLS for local MySQL; TLS is enabled by default for hosted databases.
+`MYSQL_URL` or `DATABASE_URL` enables the MySQL store. Without either variable, local runs continue using SQLite. TLS certificate verification is enabled by default for hosted MySQL; if your provider uses a private or self-signed CA, set `MYSQL_SSL_CA` to its PEM certificate. `MYSQL_SSL=false` disables TLS and should only be used for local development.
 
 Vercel functions cannot run a permanent WebSocket or simulator process. The browser therefore uses the existing `/api/matches/:id/balls?since=<seq>` endpoint as a fallback when WebSocket connections are unavailable. Keep a separate persistent worker for scheduled automatic deliveries if continuous autonomous match progression is required; manual `POST /api/matches/:id/simulate` actions remain available to admins.
 
