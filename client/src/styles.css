@@ -1858,3 +1858,88 @@ a:focus-visible {
   border-color: rgba(245, 158, 11, 0.45);
   color: #fcd34d;
 }
+
+/* Full-screen Sign In / Sign Up Gate */
+.auth-gate {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.auth-gate-shell {
+  width: 100%;
+  max-width: 960px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+  align-items: center;
+}
+
+@media (min-width: 820px) {
+  .auth-gate-shell {
+    grid-template-columns: 1.15fr 1fr;
+    gap: 36px;
+  }
+}
+
+.gate-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.gate-brand .brand-icon.lg {
+  width: 42px;
+  height: 42px;
+}
+.gate-brand .brand-name.lg {
+  font-size: 1.45rem;
+}
+.gate-title {
+  margin: 0;
+  font-size: clamp(1.9rem, 4.5vw, 2.75rem);
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.gate-subtitle {
+  margin: 0;
+  font-size: 0.96rem;
+  color: var(--text-soft);
+  max-width: 48ch;
+}
+.gate-features {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.gate-features li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+.gate-features li svg {
+  color: var(--accent-bright);
+  flex-shrink: 0;
+}
+
+.gate-card {
+  background: linear-gradient(165deg, #10241c 0%, var(--card) 55%);
+  border: 1px solid var(--border-bright);
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: 0 28px 65px rgba(0, 0, 0, 0.5);
+}
+.gate-card-head h2 {
+  margin: 0 0 4px;
+  font-size: 1.25rem;
+}
+.gate-card-head p {
+  margin: 0 0 16px;
+}

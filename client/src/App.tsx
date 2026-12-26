@@ -22,6 +22,7 @@ import {
   saveCachedScorecard,
 } from './api';
 import { useMatchSocket } from './hooks/useMatchSocket';
+import { AuthGate } from './components/AuthGate';
 import { AuthModal } from './components/AuthModal';
 import { ScoreboardHero } from './components/ScoreboardHero';
 import { LiveAnalysisPanel } from './components/LiveAnalysisPanel';
@@ -44,7 +45,8 @@ type TabId = 'feed' | 'scorecard' | 'predict' | 'chat' | 'ask';
 const MATCH_ID = 'demo';
 
 export default function App() {
-  const [user, setUser] = useState<User | null>(() => getStoredUser());
+  const [user, setUser] = useState<User | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
   const [authOpen, setAuthOpen] = useState(false);
   const [match, setMatch] = useState<MatchScorecard | null>(null);
   const [balls, setBalls] = useState<BallEvent[]>([]);
@@ -148,17 +150,12 @@ export default function App() {
       saveCachedScorecard(matchRes.match);
       setUsingCache(false);
 
-      // Verify existing session token silently
-      if (getStoredUser()) {
-        try {
-          const meRes = await api.me();
-          setUser(meRes.user);
-          const predRes = await api.getMyPredictions(MATCH_ID);
-          setMyPredictions(predRes.predictions);
-        } catch {
-          clearAuth();
-          setUser(null);
-        }
+      // Load authenticated user's predictions
+      try {
+        const predRes = await api.getMyPredictions(MATCH_ID);
+        setMyPredictions(predRes.predictions);
+      } catch {
+        // Non-fatal if offline or predictions unavailable
       }
     } catch (err) {
       const cached = loadCachedScorecard();
@@ -177,9 +174,44 @@ export default function App() {
     }
   }, []);
 
+  // Verify existing session token on mount before opening the match room
   useEffect(() => {
+    let active = true;
+    async function checkSession() {
+      const storedUser = getStoredUser();
+      if (!storedUser) {
+        if (active) setAuthChecking(false);
+        return;
+      }
+      try {
+        const meRes = await api.me();
+        if (active) setUser(meRes.user);
+      } catch {
+        clearAuth();
+        if (active) setUser(null);
+      } finally {
+        if (active) setAuthChecking(false);
+      }
+    }
+    checkSession();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Load match data only after the user is authenticated
+  const userId = user?.id || null;
+  useEffect(() => {
+    if (!userId) {
+      setMatch(null);
+      setBalls([]);
+      setChatMessages([]);
+      setMyPredictions([]);
+      setLoading(false);
+      return;
+    }
     loadInitialData();
-  }, [loadInitialData]);
+  }, [userId, loadInitialData]);
 
   // Refresh user predictions when logging in
   const handleAuthSuccess = useCallback(async (token: string, loggedInUser: User) => {
@@ -203,11 +235,11 @@ export default function App() {
     showToast('Signed out.');
   }, []);
 
-  // Realtime WebSocket with catch-up replay-before-live
+  // Realtime WebSocket with catch-up replay-before-live (opens only after sign-in)
   const ws = useMatchSocket({
     matchId: MATCH_ID,
     initialSeq: match?.lastSeq || 0,
-    enabled: !loading && Boolean(match),
+    enabled: Boolean(user) && !loading && Boolean(match),
     onBall: useCallback(
       (ball: BallEvent) => {
         if (seenSeqRef.current.has(ball.seq)) return;
@@ -336,6 +368,18 @@ export default function App() {
       : ws.status === 'offline' || usingCache
       ? 'Offline (Cached)'
       : 'Connecting…';
+
+  if (authChecking) {
+    return (
+      <div className="auth-gate">
+        <div className="muted small">Checking session…</div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthGate onSuccess={handleAuthSuccess} />;
+  }
 
   return (
     <div className="app-shell">
