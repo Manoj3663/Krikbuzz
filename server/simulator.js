@@ -217,7 +217,7 @@ export function createMatchSimulator({
     clearScheduledTick();
     if (!running) return;
     broadcastSchedule(delayMs, reason);
-    timer = setTimeout(tick, delayMs);
+    timer = setTimeout(() => { void tick(); }, delayMs);
     timer.unref?.();
   }
 
@@ -241,16 +241,16 @@ export function createMatchSimulator({
     return deliveryTiming;
   }
 
-  function scorePredictionsForOver(round, innings, overNum) {
-    const pending = store.getPendingPredictionsForOver(matchId, round, innings, overNum);
+  async function scorePredictionsForOver(round, innings, overNum) {
+    const pending = await store.getPendingPredictionsForOver(matchId, round, innings, overNum);
     if (pending.length === 0) return [];
-    const overBalls = store.getOverBalls(matchId, round, innings, overNum);
+    const overBalls = await store.getOverBalls(matchId, round, innings, overNum);
     const actualRuns = overBalls.reduce((s, b) => s + Number(b.total_runs), 0);
 
     const results = [];
     for (const p of pending) {
       const { actualBucket, points, outcome } = scorePredictionBucket(p.bucket, actualRuns);
-      store.scorePrediction(p.id, actualRuns, actualBucket, points);
+      await store.scorePrediction(p.id, actualRuns, actualBucket, points);
       results.push({
         predictionId: p.id,
         userId: p.user_id,
@@ -265,7 +265,7 @@ export function createMatchSimulator({
       });
     }
 
-    const leaderboard = store.getLeaderboard(matchId);
+    const leaderboard = await store.getLeaderboard(matchId);
     pubsub.publish(matchId, {
       type: 'prediction_scored',
       matchId,
@@ -279,53 +279,51 @@ export function createMatchSimulator({
     return results;
   }
 
-  function triggerInningsSummaryAsync(round, inningsNum, teamName, inningsState) {
-    generateInningsSummary(inningsNum, inningsState, teamName)
-      .then(({ summary, highlights }) => {
-        const saved = store.saveInningsSummary({
-          matchId,
-          round,
-          innings: inningsNum,
-          battingTeam: teamName,
-          runs: inningsState.runs,
-          wickets: inningsState.wickets,
-          overs: inningsState.overs,
-          summary,
-          highlights,
-        });
-        pubsub.publish(matchId, {
-          type: 'innings_summary',
-          matchId,
-          ...saved,
-        });
-      })
-      .catch(() => {
-        // Non-critical background task
+  async function triggerInningsSummaryAsync(round, inningsNum, teamName, inningsState) {
+    try {
+      const { summary, highlights } = await generateInningsSummary(inningsNum, inningsState, teamName);
+      const saved = await store.saveInningsSummary({
+        matchId,
+        round,
+        innings: inningsNum,
+        battingTeam: teamName,
+        runs: inningsState.runs,
+        wickets: inningsState.wickets,
+        overs: inningsState.overs,
+        summary,
+        highlights,
       });
+      pubsub.publish(matchId, {
+        type: 'innings_summary',
+        matchId,
+        ...saved,
+      });
+    } catch (err) {
+      console.error('[simulator] innings summary failed:', err);
+    }
   }
 
-  function triggerCommentaryAsync(ball) {
-    generateBallCommentary(ball)
-      .then((commentary) => {
-        if (!commentary) return;
-        store.updateBallCommentary(matchId, ball.seq, commentary);
-        pubsub.publish(matchId, {
-          type: 'commentary',
-          matchId,
-          seq: ball.seq,
-          commentary,
-        });
-      })
-      .catch(() => {
-        // Commentary never blocks live feed
+  async function triggerCommentaryAsync(ball) {
+    try {
+      const commentary = await generateBallCommentary(ball);
+      if (!commentary) return;
+      await store.updateBallCommentary(matchId, ball.seq, commentary);
+      pubsub.publish(matchId, {
+        type: 'commentary',
+        matchId,
+        seq: ball.seq,
+        commentary,
       });
+    } catch (err) {
+      console.error('[simulator] commentary generation failed:', err);
+    }
   }
 
-  function bowlNextBall({ outcomeOverride = null, forceAdvanceIfCompleted = true } = {}) {
-    const match = store.getMatch(matchId);
+  async function bowlNextBall({ outcomeOverride = null, forceAdvanceIfCompleted = true } = {}) {
+    const match = await store.getMatch(matchId);
     if (!match) throw new Error(`Match ${matchId} not found`);
 
-    let rawRoundBalls = store.getRoundBalls(matchId, match.current_round);
+    let rawRoundBalls = await store.getRoundBalls(matchId, match.current_round);
     let ctx = deriveNextBallContext(match, rawRoundBalls);
 
     // Loop seamlessly into a new round while keeping `seq` strictly monotonically increasing!
@@ -333,7 +331,7 @@ export function createMatchSimulator({
       if (!forceAdvanceIfCompleted) {
         return { matchCompleted: true, ball: null };
       }
-      const nextMatch = store.advanceMatchRound(matchId, 'live');
+      const nextMatch = await store.advanceMatchRound(matchId, 'live');
       rawRoundBalls = [];
       ctx = deriveNextBallContext(nextMatch, rawRoundBalls);
       pubsub.publish(matchId, {
@@ -344,10 +342,10 @@ export function createMatchSimulator({
       });
     }
 
-    const currentMatch = store.getMatch(matchId);
+    const currentMatch = await store.getMatch(matchId);
     const outcome = generateDeliveryOutcome(outcomeOverride);
 
-    const insertedRow = store.insertBallAtomic(matchId, {
+    const insertedRow = await store.insertBallAtomic(matchId, {
       round: currentMatch.current_round,
       innings: ctx.innings,
       overNum: ctx.overNum,
@@ -376,18 +374,18 @@ export function createMatchSimulator({
     pubsub.publish(matchId, ball);
 
     // 2. Fire async AI commentary generation (non-blocking)
-    triggerCommentaryAsync(ball);
+    void triggerCommentaryAsync(ball);
 
     // 3. Recompute scorecard & handle over completion / innings end / predictions scoring
     const updatedBalls = [...rawRoundBalls, insertedRow];
-    const summaries = store.getInningsSummaries(matchId, currentMatch.current_round);
+    const summaries = await store.getInningsSummaries(matchId, currentMatch.current_round);
     const scorecard = buildMatchScorecard(currentMatch, updatedBalls, summaries);
     const activeInnState = scorecard.innings[ctx.innings];
     const overEntry = activeInnState.oversSummary.find((o) => o.over === ctx.overNum);
 
     // Score predictions immediately when the over completes (6 legal balls or innings ends mid-over)
     if ((overEntry && overEntry.completed) || activeInnState.completed) {
-      scorePredictionsForOver(currentMatch.current_round, ctx.innings, ctx.overNum);
+      await scorePredictionsForOver(currentMatch.current_round, ctx.innings, ctx.overNum);
     }
 
     // G2: Generate AI innings summary when innings ends
@@ -396,7 +394,7 @@ export function createMatchSimulator({
       !summaries.some((s) => s.innings === ctx.innings);
     if (innJustEnded) {
       const teamName = ctx.innings === 1 ? currentMatch.team1_name : currentMatch.team2_name;
-      triggerInningsSummaryAsync(currentMatch.current_round, ctx.innings, teamName, activeInnState);
+      void triggerInningsSummaryAsync(currentMatch.current_round, ctx.innings, teamName, activeInnState);
     }
 
     const nextTiming = getDelayForBall(ball, activeInnState, scorecard);
@@ -407,10 +405,10 @@ export function createMatchSimulator({
     return { ball, scorecard, nextDelayMs: nextTiming.delayMs, nextReason: nextTiming.reason };
   }
 
-  function tick() {
+  async function tick() {
     timer = null;
     if (!running || isProcessing) return;
-    const match = store.getMatch(matchId);
+    const match = await store.getMatch(matchId);
     if (!match || match.simulator_paused) {
       nextBallAt = null;
       return;
@@ -418,7 +416,7 @@ export function createMatchSimulator({
 
     isProcessing = true;
     try {
-      bowlNextBall();
+      await bowlNextBall();
     } catch (err) {
       console.error('[simulator] tick error:', err.message);
       scheduleNextTick(intervalMs, 'normal');
@@ -428,14 +426,14 @@ export function createMatchSimulator({
   }
 
   return {
-    start() {
+    async start() {
       if (!enabled || running) return;
       running = true;
       // Seed at least 1 ball on cold start so fresh visitors see a live match right away
-      const match = store.getMatch(matchId);
+      const match = await store.getMatch(matchId);
       if (match && match.last_seq === 0) {
         try {
-          bowlNextBall();
+          await bowlNextBall();
         } catch (err) {
           console.error('[simulator] initial ball error:', err.message);
           scheduleNextTick(intervalMs, 'normal');
@@ -456,26 +454,26 @@ export function createMatchSimulator({
     getNextTiming() {
       return { nextBallAt, reason: nextReason };
     },
-    pause() {
+    async pause() {
       clearScheduledTick();
       nextBallAt = null;
-      return store.setMatchPaused(matchId, true);
+      return await store.setMatchPaused(matchId, true);
     },
-    resume() {
-      const updated = store.setMatchPaused(matchId, false);
+    async resume() {
+      const updated = await store.setMatchPaused(matchId, false);
       if (running) scheduleNextTick(intervalMs, 'normal');
       return updated;
     },
-    resetRound() {
+    async resetRound() {
       clearScheduledTick();
-      const nextMatch = store.advanceMatchRound(matchId, 'live');
+      const nextMatch = await store.advanceMatchRound(matchId, 'live');
       pubsub.publish(matchId, {
         type: 'round_started',
         matchId,
         round: nextMatch.current_round,
         lastSeq: nextMatch.last_seq,
       });
-      return bowlNextBall();
+      return await bowlNextBall();
     },
   };
 }

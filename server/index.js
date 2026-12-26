@@ -5,9 +5,12 @@ import { createPubSub } from './pubsub.js';
 import { createWsHub } from './wsHub.js';
 import { createMatchSimulator } from './simulator.js';
 import { createApp } from './app.js';
+import { initPostgresDatabase } from './postgresDb.js';
 
 async function main() {
-  const store = initDatabase(config.dbPath);
+  const store = config.databaseUrl
+    ? await initPostgresDatabase()
+    : initDatabase(config.dbPath);
   const pubsub = await createPubSub();
   const demoSim = createMatchSimulator({
     store,

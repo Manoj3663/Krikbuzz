@@ -36,11 +36,13 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
   app.use(express.json({ limit: '100kb' }));
 
   // Helper to compute live scorecard for a match
-  function getScorecard(matchId) {
-    const match = store.getMatch(matchId);
+  async function getScorecard(matchId) {
+    const match = await store.getMatch(matchId);
     if (!match) return null;
-    const roundBalls = store.getRoundBalls(matchId, match.current_round);
-    const summaries = store.getInningsSummaries(matchId, match.current_round);
+    const [roundBalls, summaries] = await Promise.all([
+      store.getRoundBalls(matchId, match.current_round),
+      store.getInningsSummaries(matchId, match.current_round),
+    ]);
     return { match, scorecard: buildMatchScorecard(match, roundBalls, summaries) };
   }
 
@@ -61,7 +63,7 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
   // -------------------------------------------------------------------------
   // Auth (M1: signup always creates role='fan'; roles enforced server-side)
   // -------------------------------------------------------------------------
-  app.post('/api/auth/signup', (req, res) => {
+  app.post('/api/auth/signup', async (req, res) => {
     const { email, password, name } = req.body || {};
     const cleanEmail = String(email || '').trim().toLowerCase();
     const cleanName = String(name || '').trim();
@@ -77,11 +79,11 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
       return res.status(400).json({ error: 'Password must be at least 6 characters.' });
     }
 
-    if (store.getUserByEmail(cleanEmail)) {
+    if (await store.getUserByEmail(cleanEmail)) {
       return res.status(409).json({ error: 'An account with this email already exists.' });
     }
 
-    const user = store.createUser({
+    const user = await store.createUser({
       email: cleanEmail,
       passwordHash: hashPassword(cleanPassword),
       name: cleanName,
@@ -92,7 +94,7 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
     return res.status(201).json({ token, user: sanitizeUser(user) });
   });
 
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', async (req, res) => {
     const { email, password } = req.body || {};
     const cleanEmail = String(email || '').trim().toLowerCase();
     const cleanPassword = String(password || '');
@@ -101,7 +103,7 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
       return res.status(400).json({ error: 'Email and password are required.' });
     }
 
-    const user = store.getUserByEmail(cleanEmail);
+    const user = await store.getUserByEmail(cleanEmail);
     if (!user || !verifyPassword(cleanPassword, user.password_hash)) {
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
@@ -117,16 +119,14 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
   // -------------------------------------------------------------------------
   // Matches & ball-by-ball feed (M2)
   // -------------------------------------------------------------------------
-  app.get('/api/matches', (_req, res) => {
-    const matches = store.listMatches().map((m) => {
-      const data = getScorecard(m.id);
-      return data ? data.scorecard : null;
-    }).filter(Boolean);
-    res.json({ matches });
+  app.get('/api/matches', async (_req, res) => {
+    const rows = await store.listMatches();
+    const scorecards = await Promise.all(rows.map((match) => getScorecard(match.id)));
+    res.json({ matches: scorecards.filter(Boolean).map(({ scorecard }) => scorecard) });
   });
 
-  app.get('/api/matches/:id', (req, res) => {
-    const data = getScorecard(req.params.id);
+  app.get('/api/matches/:id', async (req, res) => {
+    const data = await getScorecard(req.params.id);
     if (!data) {
       return res.status(404).json({ error: 'Match not found.' });
     }
@@ -135,14 +135,14 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
     res.json({ match: { ...data.scorecard, nextBall: nextTiming } });
   });
 
-  app.get('/api/matches/:id/balls', (req, res) => {
-    const match = store.getMatch(req.params.id);
+  app.get('/api/matches/:id/balls', async (req, res) => {
+    const match = await store.getMatch(req.params.id);
     if (!match) {
       return res.status(404).json({ error: 'Match not found.' });
     }
     const rawSince = req.query.since;
     const since = rawSince !== undefined && rawSince !== '' ? Math.max(0, parseInt(String(rawSince), 10) || 0) : 0;
-    const rows = store.getBallsSince(match.id, since);
+    const rows = await store.getBallsSince(match.id, since);
     res.json({
       matchId: match.id,
       since,
@@ -154,8 +154,8 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
   // -------------------------------------------------------------------------
   // Predictions & Leaderboard (M4)
   // -------------------------------------------------------------------------
-  app.post('/api/matches/:id/predictions', auth.requireAuth, (req, res) => {
-    const data = getScorecard(req.params.id);
+  app.post('/api/matches/:id/predictions', auth.requireAuth, async (req, res) => {
+    const data = await getScorecard(req.params.id);
     if (!data) {
       return res.status(404).json({ error: 'Match not found.' });
     }
@@ -181,7 +181,7 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
     }
 
     try {
-      const prediction = store.createPrediction({
+      const prediction = await store.createPrediction({
         matchId: match.id,
         round: match.current_round,
         userId: req.user.id,
@@ -201,7 +201,7 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
 
       return res.status(201).json({ prediction });
     } catch (err) {
-      if (String(err.message).includes('UNIQUE constraint')) {
+      if (String(err.message).includes('UNIQUE constraint') || err.code === '23505') {
         return res.status(409).json({
           error: `You have already submitted a prediction for Innings ${innNum}, Over ${overNum}.`,
         });
@@ -211,12 +211,13 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
     }
   });
 
-  app.get('/api/matches/:id/predictions/me', auth.requireAuth, (req, res) => {
-    const match = store.getMatch(req.params.id);
+  app.get('/api/matches/:id/predictions/me', auth.requireAuth, async (req, res) => {
+    const match = await store.getMatch(req.params.id);
     if (!match) {
       return res.status(404).json({ error: 'Match not found.' });
     }
-    const rows = store.getUserAllPredictions(match.id, req.user.id).map((r) => ({
+    const predictionRows = await store.getUserAllPredictions(match.id, req.user.id);
+    const rows = predictionRows.map((r) => ({
       id: r.id,
       matchId: r.match_id,
       round: r.round,
@@ -233,25 +234,26 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
     res.json({ predictions: rows, currentRound: match.current_round });
   });
 
-  app.get('/api/matches/:id/leaderboard', (req, res) => {
-    const match = store.getMatch(req.params.id);
+  app.get('/api/matches/:id/leaderboard', async (req, res) => {
+    const match = await store.getMatch(req.params.id);
     if (!match) {
       return res.status(404).json({ error: 'Match not found.' });
     }
-    const leaderboard = store.getLeaderboard(match.id);
+    const leaderboard = await store.getLeaderboard(match.id);
     res.json({ matchId: match.id, leaderboard });
   });
 
   // -------------------------------------------------------------------------
   // Fan Chat (M5: realtime, 5 msgs / 10s rate limit, AI moderation HTTP 422)
   // -------------------------------------------------------------------------
-  app.get('/api/matches/:id/chat', (req, res) => {
-    const match = store.getMatch(req.params.id);
+  app.get('/api/matches/:id/chat', async (req, res) => {
+    const match = await store.getMatch(req.params.id);
     if (!match) {
       return res.status(404).json({ error: 'Match not found.' });
     }
     const limit = Math.min(200, Math.max(1, parseInt(String(req.query.limit || 50), 10) || 50));
-    const messages = store.getRecentChat(match.id, limit).map((m) => ({
+    const chatRows = await store.getRecentChat(match.id, limit);
+    const messages = chatRows.map((m) => ({
       id: m.id,
       matchId: m.match_id,
       userId: m.user_id,
@@ -264,7 +266,7 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
   });
 
   app.post('/api/matches/:id/chat', auth.requireAuth, async (req, res) => {
-    const match = store.getMatch(req.params.id);
+    const match = await store.getMatch(req.params.id);
     if (!match) {
       return res.status(404).json({ error: 'Match not found.' });
     }
@@ -298,7 +300,7 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
     }
 
     // 3. Persist & broadcast
-    const msg = store.insertChatMessage({
+    const msg = await store.insertChatMessage({
       matchId: match.id,
       userId: req.user.id,
       userName: req.user.name,
@@ -319,7 +321,7 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
   // Ask the Match AI (M6b: grounded strictly in stored match data)
   // -------------------------------------------------------------------------
   app.post('/api/matches/:id/ask', auth.optionalAuth, async (req, res) => {
-    const data = getScorecard(req.params.id);
+    const data = await getScorecard(req.params.id);
     if (!data) {
       return res.status(404).json({ error: 'Match not found.' });
     }
@@ -331,7 +333,7 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
       return res.status(400).json({ error: 'Question must be 300 characters or fewer.' });
     }
 
-    const leaderboard = store.getLeaderboard(data.match.id);
+    const leaderboard = await store.getLeaderboard(data.match.id);
     const factSheet = buildFactSheet(data.scorecard, leaderboard);
     const result = await answerMatchQuestion(question, factSheet);
 
@@ -348,8 +350,8 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
   // -------------------------------------------------------------------------
   // Admin Simulator Control (M1: strictly admin-only)
   // -------------------------------------------------------------------------
-  app.post('/api/matches/:id/simulate', auth.requireAdmin, (req, res) => {
-    const match = store.getMatch(req.params.id);
+  app.post('/api/matches/:id/simulate', auth.requireAdmin, async (req, res) => {
+    const match = await store.getMatch(req.params.id);
     if (!match) {
       return res.status(404).json({ error: 'Match not found.' });
     }
@@ -361,31 +363,31 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
     const { action = 'ball', outcome = null } = req.body || {};
 
     if (action === 'pause') {
-      const updated = sim.pause();
+      const updated = await sim.pause();
       pubsub.publish(match.id, { type: 'simulator_state', matchId: match.id, paused: true });
       return res.json({ ok: true, action: 'pause', paused: Boolean(updated.simulator_paused) });
     }
     if (action === 'resume') {
-      const updated = sim.resume();
+      const updated = await sim.resume();
       pubsub.publish(match.id, { type: 'simulator_state', matchId: match.id, paused: false });
       return res.json({ ok: true, action: 'resume', paused: Boolean(updated.simulator_paused) });
     }
     if (action === 'reset') {
-      const result = sim.resetRound();
+      const result = await sim.resetRound();
       return res.json({ ok: true, action: 'reset', ball: result.ball, scorecard: result.scorecard });
     }
     if (action === 'over') {
       const balls = [];
       for (let i = 0; i < 6; i++) {
-        const r = sim.bowlNextBall();
+        const r = await sim.bowlNextBall();
         if (r.ball) balls.push(r.ball);
       }
-      const data = getScorecard(match.id);
+      const data = await getScorecard(match.id);
       return res.json({ ok: true, action: 'over', balls, scorecard: data?.scorecard });
     }
 
     // Default: bowl one delivery (supports optional outcome override for testing)
-    const result = sim.bowlNextBall({ outcomeOverride: outcome });
+    const result = await sim.bowlNextBall({ outcomeOverride: outcome });
     return res.status(201).json({
       ok: true,
       action: 'ball',

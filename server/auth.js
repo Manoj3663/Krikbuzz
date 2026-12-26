@@ -95,12 +95,12 @@ export function extractBearerToken(req) {
 }
 
 export function createAuthMiddleware(getUserById) {
-  function attachUser(req) {
+  async function attachUser(req) {
     const token = extractBearerToken(req);
     if (!token) return null;
     const decoded = verifyToken(token);
     if (!decoded || !decoded.sub) return null;
-    const user = getUserById(decoded.sub);
+    const user = await getUserById(decoded.sub);
     if (!user) return null;
     return {
       id: user.id,
@@ -111,20 +111,20 @@ export function createAuthMiddleware(getUserById) {
   }
 
   return {
-    optionalAuth(req, _res, next) {
-      req.user = attachUser(req);
+    async optionalAuth(req, _res, next) {
+      req.user = await attachUser(req);
       next();
     },
-    requireAuth(req, res, next) {
-      const user = attachUser(req);
+    async requireAuth(req, res, next) {
+      const user = await attachUser(req);
       if (!user) {
         return res.status(401).json({ error: 'Authentication required. Please sign in.' });
       }
       req.user = user;
       next();
     },
-    requireAdmin(req, res, next) {
-      const user = attachUser(req);
+    async requireAdmin(req, res, next) {
+      const user = await attachUser(req);
       if (!user) {
         return res.status(401).json({ error: 'Authentication required.' });
       }

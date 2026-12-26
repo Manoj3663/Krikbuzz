@@ -53,6 +53,20 @@ Copy `.env.example` to `.env` to customize:
 
 (You can also sign up any new fan account directly in the app — new accounts are always assigned `role: "fan"` server-side.)
 
+## Vercel Deployment
+
+The repository includes a Vercel serverless API entrypoint and frontend build configuration.
+
+1. Import `Manoj3663/Krikbuzz` into Vercel.
+2. Set `DATABASE_URL` (or `POSTGRES_URL`) to a hosted PostgreSQL connection string.
+3. Set a strong `JWT_SECRET`.
+4. Optionally configure an AI provider key.
+5. Deploy normally; `vercel.json` builds the client and routes `/api/*` to `api/index.js`.
+
+`DATABASE_URL` enables the PostgreSQL store. Without it, local runs continue using SQLite.
+
+Vercel functions cannot run a permanent WebSocket or simulator process. The browser therefore uses the existing `/api/matches/:id/balls?since=<seq>` endpoint as a fallback when WebSocket connections are unavailable. Keep a separate persistent worker for scheduled automatic deliveries if continuous autonomous match progression is required; manual `POST /api/matches/:id/simulate` actions remain available to admins.
+
 ## API Contract
 
 | Method & Path | Auth | Description |

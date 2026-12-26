@@ -43,6 +43,40 @@ export function useMatchSocket(options: UseMatchSocketOptions) {
     let reconnectTimer: number | null = null;
     let disposed = false;
     let attempts = 0;
+    let pollTimer: number | null = null;
+    let polling = false;
+
+    async function pollBallHistory() {
+      if (disposed || !polling) return;
+      try {
+        const response = await fetch(
+          `/api/matches/${encodeURIComponent(options.matchId)}/balls?since=${lastSeqRef.current}`
+        );
+        if (!response.ok) return;
+        const data = await response.json();
+        for (const ball of data.balls || []) {
+          if (ball.seq <= lastSeqRef.current) continue;
+          lastSeqRef.current = ball.seq;
+          setLastSeq(ball.seq);
+          callbacksRef.current.onBall(ball);
+        }
+        if (typeof data.lastSeq === 'number') {
+          lastSeqRef.current = Math.max(lastSeqRef.current, data.lastSeq);
+          setLastSeq(lastSeqRef.current);
+          setStatus('live');
+        }
+      } catch {
+        setStatus('reconnecting');
+      }
+    }
+
+    function startPolling() {
+      if (polling) return;
+      polling = true;
+      setStatus('reconnecting');
+      void pollBallHistory();
+      pollTimer = window.setInterval(() => void pollBallHistory(), 2500);
+    }
 
     function connect() {
       if (disposed) return;
@@ -121,6 +155,11 @@ export function useMatchSocket(options: UseMatchSocketOptions) {
       socket.onclose = () => {
         if (disposed) return;
         attempts += 1;
+        if (attempts >= 3) {
+          socket = null;
+          startPolling();
+          return;
+        }
         setStatus(navigator.onLine ? 'reconnecting' : 'offline');
         const delay = Math.min(8000, 600 * Math.pow(1.6, Math.min(attempts, 6)));
         reconnectTimer = window.setTimeout(connect, delay);
@@ -147,6 +186,8 @@ export function useMatchSocket(options: UseMatchSocketOptions) {
 
     return () => {
       disposed = true;
+      polling = false;
+      if (pollTimer) window.clearInterval(pollTimer);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       if (reconnectTimer) window.clearTimeout(reconnectTimer);

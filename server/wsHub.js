@@ -53,7 +53,7 @@ export function createWsHub({ server, store, pubsub }) {
 
   const unsubscribe = pubsub.subscribe(handleIncomingEvent);
 
-  wss.on('connection', (ws, req) => {
+  wss.on('connection', async (ws, req) => {
     let url;
     try {
       url = new URL(req.url || '/ws', 'http://localhost');
@@ -66,7 +66,14 @@ export function createWsHub({ server, store, pubsub }) {
     const rawSince = url.searchParams.get('since');
     const sinceSeq = rawSince !== null && rawSince !== '' ? Math.max(0, parseInt(rawSince, 10) || 0) : 0;
 
-    const match = store.getMatch(matchId);
+    let match;
+    try {
+      match = await store.getMatch(matchId);
+    } catch (err) {
+      console.error('[wsHub] match lookup error:', err);
+      ws.close(1011, 'Match lookup failed');
+      return;
+    }
     if (!match) {
       ws.send(JSON.stringify({ type: 'error', error: `Match "${matchId}" not found` }));
       ws.close(1008, 'Match not found');
@@ -101,7 +108,7 @@ export function createWsHub({ server, store, pubsub }) {
 
     // Step 1: Replay missed balls strictly from persistent store in ascending seq order
     try {
-      const missedRows = store.getBallsSince(matchId, sinceSeq);
+      const missedRows = await store.getBallsSince(matchId, sinceSeq);
       for (const row of missedRows) {
         const ball = serializeBall(row);
         if (ball.seq > client.lastSentSeq) {
