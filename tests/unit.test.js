@@ -98,6 +98,10 @@ test('isOverLocked locks started and completed overs', () => {
   assert.equal(isOverLocked(sc, 1, 2).locked, false);
   assert.equal(isOverLocked(sc, 2, 1).locked, false);
   assert.equal(isOverLocked(sc, 1, 6).locked, true);
+  assert.ok(sc.analysis);
+  assert.equal(sc.analysis.currentPartnership.runs, 1);
+  assert.equal(sc.analysis.momentum.team1Pct + sc.analysis.momentum.team2Pct, 100);
+  assert.ok(sc.analysis.tacticalNote.length > 10);
 });
 
 test('auth password hashing and JWT signing reject tampered tokens', () => {

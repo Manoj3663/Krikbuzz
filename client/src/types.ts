@@ -107,6 +107,28 @@ export interface InningsSummary {
   createdAt: number;
 }
 
+export interface LiveAnalysis {
+  projectedScore: number;
+  dotBallPct: number;
+  boundaryRunsPct: number;
+  boundaryRuns: number;
+  currentPartnership: { runs: number; balls: number };
+  last6Balls: { runs: number; wickets: number; boundaries: number; dots: number };
+  pressureIndex: number;
+  pressureLabel: 'Low' | 'Moderate' | 'High' | 'Extreme';
+  momentum: {
+    team1Code: string;
+    team1Pct: number;
+    team2Code: string;
+    team2Pct: number;
+  };
+  cumulativeOvers: {
+    1: Array<{ over: number; runs: number; wickets: number }>;
+    2: Array<{ over: number; runs: number; wickets: number }>;
+  };
+  tacticalNote: string;
+}
+
 export interface MatchScorecard {
   id: string;
   title: string;
@@ -149,6 +171,7 @@ export interface MatchScorecard {
     lockReason: string;
     buckets: Array<'0-5' | '6-10' | '11+'>;
   } | null;
+  analysis: LiveAnalysis;
   recentBalls: BallEvent[];
 }
 

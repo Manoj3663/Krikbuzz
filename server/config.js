@@ -16,7 +16,7 @@ export const config = {
   adminPassword: process.env.ADMIN_PASSWORD || 'Admin@123',
   adminName: process.env.ADMIN_NAME || 'Match Admin',
   simulatorEnabled: process.env.SIMULATOR_ENABLED !== 'false',
-  simulatorIntervalMs: Math.max(500, Number(process.env.SIMULATOR_INTERVAL_MS || 2500)),
+  simulatorIntervalMs: Math.max(500, Number(process.env.SIMULATOR_INTERVAL_MS || 3000)),
   demoMaxOvers: Math.max(2, Number(process.env.DEMO_MAX_OVERS || 5)),
   redisUrl: process.env.REDIS_URL || '',
   instanceId: process.env.INSTANCE_ID || `inst-${process.pid}`,

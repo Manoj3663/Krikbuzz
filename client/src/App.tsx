@@ -24,7 +24,7 @@ import {
 import { useMatchSocket } from './hooks/useMatchSocket';
 import { AuthModal } from './components/AuthModal';
 import { ScoreboardHero } from './components/ScoreboardHero';
-import { BallFeed } from './components/BallFeed';
+import { LiveAnalysisPanel } from './components/LiveAnalysisPanel';
 import { ScorecardView } from './components/ScorecardView';
 import { PredictionsPanel } from './components/PredictionsPanel';
 import { ChatPanel } from './components/ChatPanel';
@@ -455,7 +455,7 @@ export default function App() {
                   className={activeTab === 'feed' ? 'active' : ''}
                   onClick={() => setActiveTab('feed')}
                 >
-                  <Activity size={15} /> Live Feed
+                  <Activity size={15} /> Live Analysis
                 </button>
                 <button
                   type="button"
@@ -480,7 +480,8 @@ export default function App() {
               {/* Tab Content (on mobile, also shows Predict & Chat!) */}
               <div className="tab-stage">
                 {activeTab === 'feed' && (
-                  <BallFeed
+                  <LiveAnalysisPanel
+                    match={match}
                     balls={balls.filter((b) => b.round === match.currentRound)}
                     summaries={match.summaries}
                   />
@@ -548,7 +549,7 @@ export default function App() {
           aria-current={activeTab === 'feed' ? 'page' : undefined}
         >
           <Activity size={18} />
-          <span>Live</span>
+          <span>Analysis</span>
         </button>
         <button
           type="button"

@@ -306,6 +306,18 @@ export function buildMatchScorecard(match, rawRoundBalls, summaries = []) {
     ? active.bowlingCard.find((bw) => bw.name === active.lastBall.bowler) || null
     : null;
 
+  const activeBalls = currentInnings === 1 ? inn1Balls : inn2Balls;
+  const analysis = computeLiveAnalysis({
+    match,
+    currentInnings,
+    inn1,
+    inn2,
+    active,
+    activeBalls,
+    maxOvers,
+    matchCompleted,
+  });
+
   return {
     id: match.id,
     title: match.title,
@@ -345,7 +357,137 @@ export function buildMatchScorecard(match, rawRoundBalls, summaries = []) {
     summaries,
     result,
     predictionWindow,
+    analysis,
     recentBalls: balls.slice(-18).reverse(),
+  };
+}
+
+export function computeLiveAnalysis({ match, currentInnings, inn1, inn2, active, activeBalls, maxOvers, matchCompleted }) {
+  const crr = active.legalBalls > 0 ? (active.runs * 6) / active.legalBalls : 0;
+  const boundaryRuns = active.fours * 4 + active.sixes * 6;
+  const boundaryRunsPct = active.runs > 0 ? Math.round((boundaryRuns / active.runs) * 100) : 0;
+
+  const legalDeliveries = activeBalls.filter((b) => b.isLegal);
+  const dotDeliveries = legalDeliveries.filter((b) => b.totalRuns === 0 && !b.isWicket).length;
+  const dotBallPct = legalDeliveries.length > 0 ? Math.round((dotDeliveries / legalDeliveries.length) * 100) : 0;
+
+  // Current partnership since last wicket in active innings
+  let partnerRuns = 0;
+  let partnerBalls = 0;
+  for (let i = activeBalls.length - 1; i >= 0; i--) {
+    const b = activeBalls[i];
+    if (b.isWicket) break;
+    partnerRuns += b.totalRuns;
+    if (b.extraType !== 'wide') partnerBalls += 1;
+  }
+
+  // Last 6 deliveries momentum window
+  const recent6 = activeBalls.slice(-6);
+  const last6Runs = recent6.reduce((s, b) => s + b.totalRuns, 0);
+  const last6Wickets = recent6.filter((b) => b.isWicket).length;
+  const last6Boundaries = recent6.filter((b) => b.runsBat === 4 || b.runsBat === 6).length;
+  const last6Dots = recent6.filter((b) => b.isLegal && b.totalRuns === 0 && !b.isWicket).length;
+
+  // Projected score
+  const projectedScore =
+    currentInnings === 1
+      ? active.legalBalls > 0
+        ? Math.round(crr * maxOvers)
+        : 0
+      : active.legalBalls > 0
+      ? Math.round(crr * maxOvers)
+      : 0;
+
+  // Cumulative runs per over for worm chart
+  function buildCumulative(oversSummary) {
+    let total = 0;
+    return [
+      { over: 0, runs: 0, wickets: 0 },
+      ...oversSummary.map((o) => {
+        total += o.runs;
+        return { over: o.over, runs: total, wickets: o.wickets };
+      }),
+    ];
+  }
+
+  // Live pressure index (0-100) computed strictly from match state
+  let pressureRaw = 25 + last6Wickets * 22 + last6Dots * 8 - last6Boundaries * 6;
+  if (currentInnings === 2 && active.required && active.required.requiredRate !== '∞') {
+    const rrr = Number(active.required.requiredRate) || 0;
+    pressureRaw += Math.round((rrr - crr) * 5);
+  }
+  const pressureIndex = Math.max(5, Math.min(98, Math.round(pressureRaw)));
+  const pressureLabel =
+    pressureIndex >= 75 ? 'Extreme' : pressureIndex >= 55 ? 'High' : pressureIndex >= 35 ? 'Moderate' : 'Low';
+
+  // Live win/advantage momentum split (team1Pct + team2Pct = 100)
+  let team1Pct = 50;
+  if (matchCompleted) {
+    if (inn2.runs >= inn1.runs + 1) team1Pct = 0;
+    else if (inn1.runs > inn2.runs) team1Pct = 100;
+    else team1Pct = 50;
+  } else if (currentInnings === 1) {
+    // Compare run rate vs par 9.5 RPO and account for wickets lost
+    const edge = (crr - 9.5) * 3.5 - inn1.wickets * 5.5;
+    team1Pct = Math.max(15, Math.min(85, Math.round(50 + edge)));
+  } else if (active.required) {
+    const rrr = active.required.requiredRate === '∞' ? 99 : Number(active.required.requiredRate);
+    const chaseAdvantage = (crr - rrr) * 5.5 + (6 - inn2.wickets) * 3;
+    const team2Pct = Math.max(5, Math.min(95, Math.round(50 + chaseAdvantage)));
+    team1Pct = 100 - team2Pct;
+  }
+  const team2Pct = 100 - team1Pct;
+
+  // Crisp grounded tactical note
+  const battingName = currentInnings === 1 ? match.team1_name : match.team2_name;
+  const bowlingName = currentInnings === 1 ? match.team2_name : match.team1_name;
+  let tacticalNote = `${battingName} and ${bowlingName} are warming up — first delivery coming up.`;
+  if (matchCompleted) {
+    tacticalNote = `Final whistle: ${
+      inn2.runs >= inn1.runs + 1
+        ? `${match.team2_name} chased down ${inn1.runs + 1} with ${10 - inn2.wickets} wicket(s) in hand.`
+        : inn1.runs > inn2.runs
+        ? `${match.team1_name} defended ${inn1.runs} by ${inn1.runs - inn2.runs} run(s).`
+        : `Scores level on ${inn1.runs} — classic thriller!`
+    }`;
+  } else if (active.legalBalls > 0) {
+    if (currentInnings === 2 && active.required) {
+      const rrr = active.required.requiredRate;
+      const ahead = Number(rrr) <= crr;
+      tacticalNote = ahead
+        ? `${battingName} are ahead of the chase pace (CRR ${active.runRate} vs RRR ${rrr}), needing ${active.required.runsNeeded} off ${active.required.ballsRemaining} balls.`
+        : `${bowlingName} hold the squeeze — ${battingName} need ${active.required.runsNeeded} off ${active.required.ballsRemaining} balls (RRR ${rrr} vs CRR ${active.runRate}).`;
+    } else if (last6Wickets >= 2) {
+      tacticalNote = `${bowlingName} have swung momentum with ${last6Wickets} wickets in the last 6 balls. Pressure is ${pressureLabel.toLowerCase()} on ${battingName}.`;
+    } else if (boundaryRunsPct >= 55) {
+      tacticalNote = `${battingName} are attacking aggressively — ${boundaryRunsPct}% of their ${active.runs} runs have come in boundaries (${active.fours}x4, ${active.sixes}x6). Projected total: ${projectedScore}.`;
+    } else if (dotBallPct >= 40) {
+      tacticalNote = `${bowlingName} are keeping it tight with ${dotBallPct}% dot balls so far. ${battingName} are tracking toward ${projectedScore} at ${active.runRate} RPO.`;
+    } else {
+      tacticalNote = `${battingName} are cruising at ${active.runRate} RPO (projected ${projectedScore}), with a ${partnerRuns}-run stand off ${partnerBalls} balls.`;
+    }
+  }
+
+  return {
+    projectedScore,
+    dotBallPct,
+    boundaryRunsPct,
+    boundaryRuns,
+    currentPartnership: { runs: partnerRuns, balls: partnerBalls },
+    last6Balls: { runs: last6Runs, wickets: last6Wickets, boundaries: last6Boundaries, dots: last6Dots },
+    pressureIndex,
+    pressureLabel,
+    momentum: {
+      team1Code: match.team1_code,
+      team1Pct,
+      team2Code: match.team2_code,
+      team2Pct,
+    },
+    cumulativeOvers: {
+      1: buildCumulative(inn1.oversSummary),
+      2: buildCumulative(inn2.oversSummary),
+    },
+    tacticalNote,
   };
 }
 
