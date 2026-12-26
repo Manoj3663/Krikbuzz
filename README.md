@@ -53,16 +53,6 @@ Copy `.env.example` to `.env` to customize:
 
 (You can also sign up any new fan account directly in the app — new accounts are always assigned `role: "fan"` server-side.)
 
-### Deploy on Render
-
-The root `render.yaml` configures a Node web service in Singapore, including the client build, health check, WebSocket-capable server, and a 1 GB persistent disk for SQLite. The persistent disk requires a paid Render web-service plan (`0.5c-512mb`); review current Render pricing before applying the Blueprint.
-
-1. Connect the private `Manoj3663/Krikbuzz` GitHub repository to Render and create a Blueprint from its `master` branch.
-2. Review the compute and disk charges, then apply the Blueprint to create the service.
-3. Before the first deploy, set a strong `ADMIN_PASSWORD` in the Render environment if you want to choose the admin credential. Otherwise, Render generates it; the admin email is `admin@krikbuzz.live`.
-
-The Blueprint generates `JWT_SECRET` and `ADMIN_PASSWORD` as service secrets. Do not replace these with the local demo defaults in production.
-
 ## API Contract
 
 | Method & Path | Auth | Description |
