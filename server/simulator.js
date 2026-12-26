@@ -7,6 +7,25 @@ import {
 import { generateBallCommentary, generateInningsSummary } from './ai.js';
 import { config } from './config.js';
 
+export function getDeliveryTiming(ball, timingConfig) {
+  if (ball?.isWicket) {
+    return { delayMs: timingConfig.wicketDelayMs, reason: 'wicket' };
+  }
+  if (ball?.runsBat === 4 || ball?.runsBat === 6) {
+    return { delayMs: timingConfig.boundaryDelayMs, reason: ball.runsBat === 6 ? 'six' : 'four' };
+  }
+  if (ball?.runsBat === 3) {
+    return { delayMs: timingConfig.threeRunDelayMs, reason: 'three_runs' };
+  }
+  if (ball?.runsBat === 2) {
+    return { delayMs: timingConfig.twoRunDelayMs, reason: 'two_runs' };
+  }
+  if (ball?.runsBat === 1) {
+    return { delayMs: timingConfig.oneRunDelayMs, reason: 'one_run' };
+  }
+  return { delayMs: timingConfig.oneRunDelayMs, reason: 'normal' };
+}
+
 function pickRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
@@ -164,6 +183,10 @@ export function createMatchSimulator({
   enabled = config.simulatorEnabled,
   intervalMs = config.simulatorIntervalMs,
   boundaryDelayMs = config.simulatorBoundaryDelayMs,
+  wicketDelayMs = config.simulatorWicketDelayMs,
+  oneRunDelayMs = config.simulatorOneRunDelayMs,
+  twoRunDelayMs = config.simulatorTwoRunDelayMs,
+  threeRunDelayMs = config.simulatorThreeRunDelayMs,
 }) {
   let timer = null;
   let running = false;
@@ -199,17 +222,23 @@ export function createMatchSimulator({
   }
 
   function getDelayForBall(ball, activeInnState, scorecard) {
-    const isBoundary = ball.runsBat === 4 || ball.runsBat === 6;
+    const deliveryTiming = getDeliveryTiming(ball, {
+      boundaryDelayMs,
+      wicketDelayMs,
+      oneRunDelayMs,
+      twoRunDelayMs,
+      threeRunDelayMs,
+    });
+    if (deliveryTiming.reason === 'wicket') {
+      return deliveryTiming;
+    }
     if (scorecard.status === 'completed') {
-      return { delayMs: Math.max(boundaryDelayMs, intervalMs), reason: 'match_break' };
+      return { delayMs: boundaryDelayMs, reason: 'match_break' };
     }
     if (activeInnState.completed) {
-      return { delayMs: Math.max(boundaryDelayMs, intervalMs), reason: 'innings_break' };
+      return { delayMs: boundaryDelayMs, reason: 'innings_break' };
     }
-    if (isBoundary) {
-      return { delayMs: boundaryDelayMs, reason: ball.runsBat === 6 ? 'six' : 'four' };
-    }
-    return { delayMs: intervalMs, reason: 'normal' };
+    return deliveryTiming;
   }
 
   function scorePredictionsForOver(round, innings, overNum) {

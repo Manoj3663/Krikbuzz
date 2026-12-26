@@ -51,16 +51,29 @@ export function ScoreboardHero({
   const inn2 = match.innings[2];
   const currentOverBalls = match.currentOver?.balls || [];
   const isBoundaryBreak = nextBall?.reason === 'four' || nextBall?.reason === 'six';
+  const isWicketBreak = nextBall?.reason === 'wicket';
+  const runReasonText =
+    nextBall?.reason === 'one_run'
+      ? '1 run'
+      : nextBall?.reason === 'two_runs'
+      ? '2 runs'
+      : nextBall?.reason === 'three_runs'
+      ? '3 runs'
+      : null;
   const countdownText =
     match.simulatorPaused
       ? 'Paused'
       : secondsLeft !== null && secondsLeft > 0
-      ? isBoundaryBreak
+      ? isWicketBreak
+        ? `WICKET! New batter in • Next ball in ${secondsLeft}s`
+        : isBoundaryBreak
         ? `${nextBall?.reason === 'six' ? 'SIX!' : 'FOUR!'} Replay break • Next ball in ${secondsLeft}s`
         : nextBall?.reason === 'innings_break'
         ? `Innings break • Next in ${secondsLeft}s`
         : nextBall?.reason === 'match_break'
         ? `Next round in ${secondsLeft}s`
+        : runReasonText
+        ? `${runReasonText} • Next ball in ${secondsLeft}s`
         : `Next ball in ${secondsLeft}s`
       : null;
 

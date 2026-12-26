@@ -13,6 +13,24 @@ import {
 import { hashPassword, verifyPassword, signToken, verifyToken } from '../server/auth.js';
 import { createSlidingWindowLimiter } from '../server/rateLimit.js';
 import { answerMatchQuestion, generateBallCommentary, moderateChatMessage } from '../server/ai.js';
+import { getDeliveryTiming } from '../server/simulator.js';
+
+test('delivery timing follows runs, boundaries, and wickets', () => {
+  const timing = {
+    wicketDelayMs: 45_000,
+    boundaryDelayMs: 25_000,
+    oneRunDelayMs: 10_000,
+    twoRunDelayMs: 15_000,
+    threeRunDelayMs: 20_000,
+  };
+
+  assert.equal(getDeliveryTiming({ runsBat: 1, isWicket: false }, timing).delayMs, 10_000);
+  assert.equal(getDeliveryTiming({ runsBat: 2, isWicket: false }, timing).delayMs, 15_000);
+  assert.equal(getDeliveryTiming({ runsBat: 3, isWicket: false }, timing).delayMs, 20_000);
+  assert.equal(getDeliveryTiming({ runsBat: 4, isWicket: false }, timing).delayMs, 25_000);
+  assert.equal(getDeliveryTiming({ runsBat: 6, isWicket: false }, timing).delayMs, 25_000);
+  assert.equal(getDeliveryTiming({ runsBat: 0, isWicket: true }, timing).delayMs, 45_000);
+});
 
 test('formatOvers and formatRunRate handle legal balls accurately', () => {
   assert.equal(formatOvers(0), '0.0');

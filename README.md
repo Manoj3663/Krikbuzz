@@ -43,7 +43,8 @@ Copy `.env.example` to `.env` to customize:
 
 - `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, or `OPENAI_API_KEY` for live LLM commentary, moderation, summaries, and Q&A.
 - `REDIS_URL=redis://localhost:6379` to scale the WebSocket hub across multiple instances (`PORT=3001 INSTANCE_ID=a` and `PORT=3002 INSTANCE_ID=b`).
-- `SIMULATOR_INTERVAL_MS` (default `2500`).
+- `SIMULATOR_ONE_RUN_DELAY_MS=10000`, `SIMULATOR_TWO_RUN_DELAY_MS=15000`, `SIMULATOR_THREE_RUN_DELAY_MS=20000`
+- `SIMULATOR_BOUNDARY_DELAY_MS=25000`, `SIMULATOR_WICKET_DELAY_MS=45000`
 
 ### Demo Credentials
 

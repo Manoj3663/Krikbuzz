@@ -16,14 +16,22 @@ async function main() {
     enabled: config.simulatorEnabled,
     intervalMs: config.simulatorIntervalMs,
     boundaryDelayMs: config.simulatorBoundaryDelayMs,
+    wicketDelayMs: config.simulatorWicketDelayMs,
+    oneRunDelayMs: config.simulatorOneRunDelayMs,
+    twoRunDelayMs: config.simulatorTwoRunDelayMs,
+    threeRunDelayMs: config.simulatorThreeRunDelayMs,
   });
   const engSaSim = createMatchSimulator({
     store,
     pubsub,
     matchId: 'live-eng-sa',
     enabled: config.simulatorEnabled,
-    intervalMs: Math.round(config.simulatorIntervalMs * 1.15),
+    intervalMs: config.simulatorIntervalMs,
     boundaryDelayMs: config.simulatorBoundaryDelayMs,
+    wicketDelayMs: config.simulatorWicketDelayMs,
+    oneRunDelayMs: config.simulatorOneRunDelayMs,
+    twoRunDelayMs: config.simulatorTwoRunDelayMs,
+    threeRunDelayMs: config.simulatorThreeRunDelayMs,
   });
   const simulators = {
     demo: demoSim,

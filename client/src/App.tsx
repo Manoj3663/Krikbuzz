@@ -31,6 +31,7 @@ import { ScorecardView } from './components/ScorecardView';
 import { PredictionsPanel } from './components/PredictionsPanel';
 import { ChatPanel } from './components/ChatPanel';
 import { AskMatchPanel } from './components/AskMatchPanel';
+import { Stadium3D } from './components/Stadium3D';
 import type {
   BallEvent,
   ChatMessage,
@@ -79,6 +80,55 @@ export default function App() {
   const seenSeqRef = useRef<Set<number>>(new Set());
   const alertsRef = useRef(alertsEnabled);
   alertsRef.current = alertsEnabled;
+
+  useEffect(() => {
+    const canTilt =
+      window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!canTilt) return;
+
+    const selector =
+      '.hero-card, .card-block, .table-card, .hub-match-card, .bucket-btn, .ball-card, .lb-row, .chat-bubble, .ask-bubble, .gate-card';
+    let activeCard: HTMLElement | null = null;
+
+    function resetTilt() {
+      if (!activeCard) return;
+      activeCard.style.removeProperty('--tilt-x');
+      activeCard.style.removeProperty('--tilt-y');
+      activeCard.classList.remove('tilt-active');
+      activeCard = null;
+    }
+
+    function handlePointerMove(event: PointerEvent) {
+      const card =
+        event.target instanceof Element ? event.target.closest<HTMLElement>(selector) : null;
+      if (activeCard !== card) resetTilt();
+      if (!card) return;
+
+      const bounds = card.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
+      activeCard = card;
+      const x = (event.clientX - bounds.left) / bounds.width - 0.5;
+      const y = (event.clientY - bounds.top) / bounds.height - 0.5;
+      card.style.setProperty('--tilt-x', `${-y * 5}deg`);
+      card.style.setProperty('--tilt-y', `${x * 6}deg`);
+      card.classList.add('tilt-active');
+    }
+
+    function handlePointerOut(event: PointerEvent) {
+      if (!(event.target instanceof Node) || !activeCard?.contains(event.target)) return;
+      if (event.relatedTarget instanceof Node && activeCard.contains(event.relatedTarget)) return;
+      resetTilt();
+    }
+
+    document.addEventListener('pointermove', handlePointerMove);
+    document.addEventListener('pointerout', handlePointerOut);
+    return () => {
+      document.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('pointerout', handlePointerOut);
+      resetTilt();
+    };
+  }, []);
 
   function showToast(msg: string) {
     setToast(msg);
@@ -534,6 +584,11 @@ export default function App() {
                 user={user}
                 onAdminAction={handleAdminAction}
                 adminBusy={adminBusy}
+              />
+
+              <Stadium3D
+                match={match}
+                latestBall={balls[0] || match.recentBalls[0] || null}
               />
 
               {/* Desktop primary tabs */}
