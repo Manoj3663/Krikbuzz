@@ -58,12 +58,12 @@ Copy `.env.example` to `.env` to customize:
 The repository includes a Vercel serverless API entrypoint and frontend build configuration.
 
 1. Import `Manoj3663/Krikbuzz` into Vercel.
-2. Set `DATABASE_URL` (or `POSTGRES_URL`) to a hosted PostgreSQL connection string.
+2. Set `MYSQL_URL` (or `DATABASE_URL`) to a hosted MySQL connection string.
 3. Set a strong `JWT_SECRET`.
 4. Optionally configure an AI provider key.
 5. Deploy normally; `vercel.json` builds the client and routes `/api/*` to `api/index.js`.
 
-`DATABASE_URL` enables the PostgreSQL store. Without it, local runs continue using SQLite.
+`MYSQL_URL` or `DATABASE_URL` enables the MySQL store. Without either variable, local runs continue using SQLite. `MYSQL_SSL=false` disables TLS for local MySQL; TLS is enabled by default for hosted databases.
 
 Vercel functions cannot run a permanent WebSocket or simulator process. The browser therefore uses the existing `/api/matches/:id/balls?since=<seq>` endpoint as a fallback when WebSocket connections are unavailable. Keep a separate persistent worker for scheduled automatic deliveries if continuous autonomous match progression is required; manual `POST /api/matches/:id/simulate` actions remain available to admins.
 
@@ -112,6 +112,6 @@ Runs:
 
 ### What breaks first at 100,000 fans (and how we scale it)
 1. **Single-process WebSocket memory & event-loop saturation**: One Node process handles ~10k–25k sockets cleanly; at 100k, scale horizontally behind an L7 load balancer (sticky optional, stateless JWT) with **Redis pub/sub** (already supported via `REDIS_URL`) fanning out once to each hub node.
-2. **SQLite write lock & local disk sharing**: Migrate persistent storage from SQLite (WAL) to **PostgreSQL** (with read replicas for replay queries) and cache recent balls (`seq > N`) in **Redis Streams** so 100k simultaneous reconnects after a brief outage don't stampede the primary DB.
+2. **SQLite write lock & local disk sharing**: Use **MySQL** (with read replicas for replay queries) and cache recent balls (`seq > N`) in **Redis Streams** so 100k simultaneous reconnects after a brief outage don't stampede the primary DB.
 3. **Thundering-herd reconnects & HTTP polling**: Use jittered exponential backoff on client reconnects (implemented in `useMatchSocket.ts`) and serve static scorecards/snapshots through a CDN with 1-second micro-caching.
 4. **Broadcast serialization**: Pre-serialize each ball JSON once per match event (already done in `wsHub.js`) and batch/drop non-critical fan chat fan-out before ever delaying ball delivery.

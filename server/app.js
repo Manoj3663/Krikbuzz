@@ -201,7 +201,12 @@ export function createApp({ store, pubsub, simulator, simulators = null, wsHubRe
 
       return res.status(201).json({ prediction });
     } catch (err) {
-      if (String(err.message).includes('UNIQUE constraint') || err.code === '23505') {
+      if (
+        String(err.message).includes('UNIQUE constraint')
+        || err.code === 'ER_DUP_ENTRY'
+        || err.code === '23505'
+        || err.errno === 1062
+      ) {
         return res.status(409).json({
           error: `You have already submitted a prediction for Innings ${innNum}, Over ${overNum}.`,
         });

@@ -1,6 +1,6 @@
 import { config } from '../server/config.js';
 import { initDatabase } from '../server/db.js';
-import { initPostgresDatabase } from '../server/postgresDb.js';
+import { initMySqlDatabase } from '../server/mysqlDb.js';
 import { createPubSub } from '../server/pubsub.js';
 import { createMatchSimulator } from '../server/simulator.js';
 import { createApp } from '../server/app.js';
@@ -11,7 +11,7 @@ async function getApp() {
   if (initialized) return initialized;
 
   const store = config.databaseUrl
-    ? await initPostgresDatabase()
+    ? await initMySqlDatabase()
     : initDatabase(config.dbPath);
   const pubsub = await createPubSub();
   const wsHubRef = { current: null };

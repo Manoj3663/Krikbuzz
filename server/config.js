@@ -24,7 +24,7 @@ export const config = {
   simulatorWicketDelayMs: Math.max(1000, Number(process.env.SIMULATOR_WICKET_DELAY_MS || 45000)),
   demoMaxOvers: Math.max(2, Number(process.env.DEMO_MAX_OVERS || 5)),
   redisUrl: process.env.REDIS_URL || '',
-  databaseUrl: process.env.DATABASE_URL || process.env.POSTGRES_URL || '',
+  databaseUrl: process.env.MYSQL_URL || process.env.DATABASE_URL || '',
   instanceId: process.env.INSTANCE_ID || `inst-${process.pid}`,
   chatRateLimitMax: 5,
   chatRateLimitWindowMs: 10_000,
