@@ -6,7 +6,7 @@ import { serializeBall } from './cricket.js';
  *
  * When a client connects to /ws?matchId=<id>&since=<seq>:
  * 1. It enters `replaying` mode with a per-client queue.
- * 2. All persisted balls with `seq > since` are queried from SQLite and sent in strictly ascending `seq` order.
+ * 2. All in-memory balls with `seq > since` are read and sent in strictly ascending `seq` order.
  * 3. Any live ball events that arrived while reading/sending replay are drained in order, skipping any `seq <= lastSentSeq`.
  * 4. Client transitions to `live` mode and receives all subsequent events immediately (single JSON.stringify per broadcast!).
  */

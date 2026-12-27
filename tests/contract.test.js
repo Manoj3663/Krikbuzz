@@ -1,22 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import WebSocket from 'ws';
-import { initDatabase } from '../server/db.js';
+import { initMemoryStore } from '../server/memoryStore.js';
 import { createPubSub } from '../server/pubsub.js';
 import { createWsHub } from '../server/wsHub.js';
 import { createMatchSimulator } from '../server/simulator.js';
 import { createApp } from '../server/app.js';
 
 async function startTestServer({ maxOvers = 2 } = {}) {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'krikbuzz-test-'));
-  const dbPath = path.join(tmpDir, 'test.sqlite');
-  const store = initDatabase(dbPath);
+  const store = initMemoryStore();
   // Set short match for fast innings summary verification
-  store.db.prepare('UPDATE matches SET max_overs = ? WHERE id = ?').run(maxOvers, 'demo');
+  store.setMatchMaxOvers('demo', maxOvers);
 
   const pubsub = await createPubSub();
   const simulator = createMatchSimulator({
@@ -50,7 +45,6 @@ async function startTestServer({ maxOvers = 2 } = {}) {
       await pubsub.close();
       store.close();
       await new Promise((resolve) => server.close(resolve));
-      fs.rmSync(tmpDir, { recursive: true, force: true });
     },
   };
 }

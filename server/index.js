@@ -1,16 +1,13 @@
 import http from 'node:http';
 import { config, getActiveAiProvider } from './config.js';
-import { initDatabase } from './db.js';
+import { initMemoryStore } from './memoryStore.js';
 import { createPubSub } from './pubsub.js';
 import { createWsHub } from './wsHub.js';
 import { createMatchSimulator } from './simulator.js';
 import { createApp } from './app.js';
-import { initMySqlDatabase } from './mysqlDb.js';
 
 async function main() {
-  const store = config.databaseUrl
-    ? await initMySqlDatabase()
-    : initDatabase(config.dbPath);
+  const store = initMemoryStore();
   const pubsub = await createPubSub();
   const demoSim = createMatchSimulator({
     store,

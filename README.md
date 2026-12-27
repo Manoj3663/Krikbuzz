@@ -8,11 +8,11 @@ A real-time cricket match centre with AI commentary, grounded match Q&A, over pr
 - **Always-Live Demo Match (`demo`)**: Realistic T5 match simulator (India vs Australia) bowling every 2.5 seconds, looping endlessly while keeping sequence numbers (`seq`) **strictly monotonically increasing**.
 - **Auth & Roles (M1)**: `scrypt` password hashing with per-user salts, HS256 JWT Bearer tokens, public signup strictly forced to `fan` role, server-enforced `admin` role on `POST /api/matches/:id/simulate`.
 - **Accurate Ball-by-Ball Scorecard (M2)**: Computes runs, wickets, legal-ball overs, run rate, required rate, extras (wides/no-balls/byes/leg-byes), batting & bowling cards, over-by-over breakdown, and fall of wickets from persisted deliveries.
-- **Over Predictions & Leaderboard (M4)**: Predict `0-5`, `6-10`, or `11+` before an over begins. Locked automatically once the first ball of that over is bowled; unique DB constraint prevents double predictions; scored immediately on over completion (**10 pts exact, 3 pts adjacent, 0 pts miss**).
+- **Over Predictions & Leaderboard (M4)**: Predict `0-5`, `6-10`, or `11+` before an over begins. Locked automatically once the first ball of that over is bowled; in-memory duplicate prevention prevents double predictions; scored immediately on over completion (**10 pts exact, 3 pts adjacent, 0 pts miss**).
 - **Moderated Fan Chat (M5)**: Real-time broadcast, per-user **5 messages / 10 seconds** sliding-window rate limit (`HTTP 429`), and AI + deterministic abuse/harassment moderation (`HTTP 422`).
 - **Grounded AI (M6 & G2)**:
   - One-line AI ball commentary generated asynchronously after ball broadcast (never blocks live delivery).
-  - "Ask the Match" answers strictly from stored database facts, runs a numeric verification guardrail on LLM responses, and refuses out-of-scope questions (weather, career stats, future winners, trivia).
+  - "Ask the Match" answers strictly from stored in-memory match facts, runs a numeric verification guardrail on LLM responses, and refuses out-of-scope questions (weather, career stats, future winners, trivia).
   - Automatic **AI Innings Summary with 3 highlights** when an innings completes (G2).
   - Works out of the box with zero API key (deterministic grounded engine) and automatically upgrades to **Gemini, Groq, OpenRouter, or OpenAI** when configured in `.env`.
 - **Scale Out with Redis Pub/Sub (G1)**: Set `REDIS_URL` to fan out WebSocket events across multiple server instances seamlessly.
@@ -53,21 +53,16 @@ Copy `.env.example` to `.env` to customize:
 
 (You can also sign up any new fan account directly in the app — new accounts are always assigned `role: "fan"` server-side.)
 
-## Vercel Deployment
+## GitHub Pages Showcase
 
-The repository includes a Vercel serverless API entrypoint and frontend build configuration.
+The `Deploy GitHub Pages` workflow publishes a static React showcase at
+`https://manoj3663.github.io/Krikbuzz/` whenever changes are pushed to `master`.
+The Pages build intentionally uses a showcase-only view: GitHub Pages cannot run
+the Express API, WebSocket server, or in-memory match state. Sign-in, live scores,
+predictions, chat, and match Q&A therefore require running the full app locally
+or hosting its API on a server that supports Node.js.
 
-1. Import `Manoj3663/Krikbuzz` into Vercel.
-2. Set `MYSQL_URL` (or `DATABASE_URL`) to a hosted MySQL connection string.
-3. Set a strong `JWT_SECRET`.
-4. Optionally configure an AI provider key.
-5. Deploy normally; `vercel.json` builds the client and routes `/api/*` to `api/index.js`.
-
-`MYSQL_URL` or `DATABASE_URL` enables the MySQL store. Without either variable, local runs continue using SQLite. TLS certificate verification is enabled by default for hosted MySQL; if your provider uses a private or self-signed CA, set `MYSQL_SSL_CA` to its PEM certificate. `MYSQL_SSL=false` disables TLS and should only be used for local development.
-
-Vercel functions cannot run a permanent WebSocket or simulator process. The browser therefore uses the existing `/api/matches/:id/balls?since=<seq>` endpoint as a fallback when WebSocket connections are unavailable. Keep a separate persistent worker for scheduled automatic deliveries if continuous autonomous match progression is required; manual `POST /api/matches/:id/simulate` actions remain available to admins.
-
-## API Contract
+## Local API Contract
 
 | Method & Path | Auth | Description |
 | --- | --- | --- |
@@ -100,7 +95,7 @@ Runs:
 ## Architecture Walkthrough Notes
 
 ### How a reconnecting fan never misses a ball
-1. Every delivery is written atomically inside a SQLite `BEGIN IMMEDIATE` transaction with a strictly increasing integer `seq`.
+1. Every delivery is stored atomically in the in-memory store with a strictly increasing integer `seq`.
 2. The client tracks `lastSeq` from every received ball.
 3. On reconnect, it connects to `/ws?matchId=demo&since=<lastSeq>`.
 4. In `server/wsHub.js`, the socket enters `replaying` mode with a per-client `pendingQueue`. The hub streams every persisted ball where `seq > since` in ascending order, drains `pendingQueue` deduplicating any `seq <= lastSentSeq`, switches the socket to `live`, and emits `{ type: "synced" }`.
@@ -112,6 +107,6 @@ Runs:
 
 ### What breaks first at 100,000 fans (and how we scale it)
 1. **Single-process WebSocket memory & event-loop saturation**: One Node process handles ~10k–25k sockets cleanly; at 100k, scale horizontally behind an L7 load balancer (sticky optional, stateless JWT) with **Redis pub/sub** (already supported via `REDIS_URL`) fanning out once to each hub node.
-2. **SQLite write lock & local disk sharing**: Use **MySQL** (with read replicas for replay queries) and cache recent balls (`seq > N`) in **Redis Streams** so 100k simultaneous reconnects after a brief outage don't stampede the primary DB.
+2. **In-memory state and instance-local replay**: Deploy a persistent process or external Redis-backed shared store if state must survive restarts and fan out across instances.
 3. **Thundering-herd reconnects & HTTP polling**: Use jittered exponential backoff on client reconnects (implemented in `useMatchSocket.ts`) and serve static scorecards/snapshots through a CDN with 1-second micro-caching.
 4. **Broadcast serialization**: Pre-serialize each ball JSON once per match event (already done in `wsHub.js`) and batch/drop non-critical fan chat fan-out before ever delaying ball delivery.

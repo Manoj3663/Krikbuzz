@@ -8,9 +8,6 @@ export const ROOT_DIR = path.resolve(__dirname, '..');
 export const config = {
   port: Number(process.env.PORT || 3000),
   host: process.env.HOST || '0.0.0.0',
-  dbPath: process.env.DB_PATH
-    ? path.resolve(process.env.DB_PATH)
-    : path.join(ROOT_DIR, 'data', 'krikbuzz.sqlite'),
   jwtSecret: process.env.JWT_SECRET || 'krikbuzz-live-dev-secret-change-in-production-2026',
   adminEmail: (process.env.ADMIN_EMAIL || 'admin@krikbuzz.live').toLowerCase(),
   adminPassword: process.env.ADMIN_PASSWORD || 'Admin@123',
@@ -24,7 +21,6 @@ export const config = {
   simulatorWicketDelayMs: Math.max(1000, Number(process.env.SIMULATOR_WICKET_DELAY_MS || 45000)),
   demoMaxOvers: Math.max(2, Number(process.env.DEMO_MAX_OVERS || 5)),
   redisUrl: process.env.REDIS_URL || '',
-  databaseUrl: process.env.MYSQL_URL || process.env.DATABASE_URL || '',
   instanceId: process.env.INSTANCE_ID || `inst-${process.pid}`,
   chatRateLimitMax: 5,
   chatRateLimitWindowMs: 10_000,

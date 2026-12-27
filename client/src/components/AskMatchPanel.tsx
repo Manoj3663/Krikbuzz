@@ -163,7 +163,7 @@ export function AskMatchPanel({ matchId }: AskMatchPanelProps) {
         ))}
         {loading && (
           <div className="ask-bubble assistant">
-            <p className="muted italic">Checking live match database…</p>
+            <p className="muted italic">Checking live match data…</p>
           </div>
         )}
       </div>

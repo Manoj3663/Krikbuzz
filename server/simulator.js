@@ -1,4 +1,4 @@
-import { TEAMS } from './db.js';
+import { TEAMS } from './teams.js';
 import {
   buildMatchScorecard,
   scorePredictionBucket,
